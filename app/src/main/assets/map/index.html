@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="theme-color" content="#F2F5F4">
+  <meta name="color-scheme" content="light dark">
+  <title>Virtual Location Local 2.2</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="leaflet.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-tab="map">
+  <div id="app">
+    <div id="map" aria-label="Map"></div>
+    <div class="map-top-scrim" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <button id="statusPill" class="status-pill" type="button">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="statusText">未运行</span>
+      </button>
+
+      <button id="brandButton" class="brand-button nav-title-button" type="button" aria-label="Map">
+        <span class="brand-copy">
+          <strong id="navTitle">地图</strong>
+          <small id="navSubtitle">Local 2.2</small>
+        </span>
+      </button>
+
+      <button id="settingsButton" class="icon-button" type="button" aria-label="设置" title="设置">
+        <i data-lucide="settings-2"></i>
+      </button>
+    </header>
+
+    <button id="searchTrigger" class="search-trigger" type="button">
+      <i data-lucide="search"></i>
+      <span data-i18n="searchPlaceholder">搜索地点或坐标</span>
+      <span class="search-key">WGS-84</span>
+    </button>
+
+    <section id="routeToolbar" class="route-toolbar" aria-label="路线工具">
+      <div class="route-toolbar-main">
+        <span class="route-toolbar-icon"><i data-lucide="route"></i></span>
+        <div>
+          <strong data-i18n="routeBuilder">路线规划</strong>
+          <span id="waypointCount">0 个路径点</span>
+        </div>
+      </div>
+      <div class="route-toolbar-actions">
+        <button id="routeUndoButton" class="tool-button" type="button" aria-label="撤销" title="撤销">
+          <i data-lucide="undo-2"></i>
+        </button>
+        <button id="routeClearButton" class="tool-button" type="button" aria-label="清空" title="清空">
+          <i data-lucide="trash-2"></i>
+        </button>
+      </div>
+    </section>
+
+    <div id="mapTools" class="map-tools" role="group" aria-label="地图控制">
+      <button id="zoomInButton" type="button" aria-label="放大" title="放大"><i data-lucide="plus"></i></button>
+      <button id="zoomOutButton" type="button" aria-label="缩小" title="缩小"><i data-lucide="minus"></i></button>
+      <button id="layerButton" type="button" aria-label="切换地图图层" title="切换地图图层"><i data-lucide="layers-3"></i></button>
+      <button id="recenterButton" type="button" aria-label="回到选中位置" title="回到选中位置"><i data-lucide="locate-fixed"></i></button>
+    </div>
+
+    <div id="mapLoading" class="map-loading" role="status">
+      <span class="spinner" aria-hidden="true"></span>
+      <span data-i18n="mapLoading">载入地图</span>
+    </div>
+
+    <section id="locationPanel" class="bottom-panel location-panel" aria-label="定位操作">
+      <div class="sheet-grab" aria-hidden="true"></div>
+      <div class="location-heading">
+        <div class="location-copy">
+          <span class="eyebrow" data-i18n="selectedPoint">已选位置</span>
+          <h1 id="selectedLabel">上海 · 人民广场</h1>
+          <p id="selectedAddress">上海市黄浦区</p>
+        </div>
+        <button id="favoriteButton" class="icon-button subtle" type="button" aria-label="收藏" title="收藏">
+          <i data-lucide="heart"></i>
+        </button>
+      </div>
+
+      <div class="coordinate-row">
+        <button id="copyCoordinateButton" class="coordinate-copy" type="button">
+          <span id="latitudeText">31.230416</span>
+          <span class="coordinate-separator">,</span>
+          <span id="longitudeText">121.473701</span>
+          <i data-lucide="copy"></i>
+        </button>
+        <span class="datum-chip">WGS-84</span>
+      </div>
+
+      <div id="activeRunStrip" class="active-run-strip" hidden>
+        <div class="active-run-copy">
+          <span id="activeRunLabel">固定位置</span>
+          <strong id="activeRunMetric">2.5 m</strong>
+        </div>
+        <div class="progress-track"><span id="activeRunProgress"></span></div>
+      </div>
+
+      <div class="panel-actions">
+        <button id="joystickButton" class="secondary-button" type="button">
+          <i data-lucide="move"></i>
+          <span data-i18n="joystick">悬浮摇杆</span>
+        </button>
+        <button id="fixedPrimaryButton" class="primary-button" type="button">
+          <i data-lucide="play"></i>
+          <span data-i18n="startLocation">开始定位</span>
+        </button>
+      </div>
+    </section>
+
+    <section id="routePanel" class="bottom-panel route-panel" aria-label="路线设置">
+      <div class="sheet-grab" aria-hidden="true"></div>
+      <div class="route-summary">
+        <div>
+          <span class="eyebrow" data-i18n="routeSummary">路线概览</span>
+          <strong id="routeDistance">0 m</strong>
+        </div>
+        <div class="route-summary-stats">
+          <div><span data-i18n="duration">预计时间</span><strong id="routeDuration">0 分钟</strong></div>
+          <div><span data-i18n="mode">模式</span><strong id="routeModeValue">直线</strong></div>
+        </div>
+      </div>
+
+      <div class="segmented-control route-mode-control" role="group" aria-label="路线模式">
+        <button type="button" data-route-mode="straight" class="active"><i data-lucide="move-up-right"></i><span data-i18n="straight">直线</span></button>
+        <button type="button" data-route-mode="driving"><i data-lucide="car-front"></i><span data-i18n="driving">驾车</span></button>
+        <button type="button" data-route-mode="walking"><i data-lucide="footprints"></i><span data-i18n="walking">步行</span></button>
+      </div>
+
+      <div class="route-controls">
+        <label class="speed-control" for="routeSpeedSlider">
+          <span class="control-heading">
+            <span data-i18n="speed">速度</span>
+            <strong id="routeSpeedValue">5 km/h</strong>
+          </span>
+          <input id="routeSpeedSlider" type="range" min="1" max="120" step="1" value="5">
+        </label>
+        <label class="switch-row" for="routeLoopSwitch">
+          <span class="switch-copy">
+            <strong data-i18n="loopRoute">循环路线</strong>
+            <small data-i18n="loopRouteHint">到达终点后重新开始</small>
+          </span>
+          <input id="routeLoopSwitch" class="switch-input" type="checkbox">
+          <span class="switch-track" aria-hidden="true"><span></span></span>
+        </label>
+      </div>
+
+      <div id="routeProgressStrip" class="active-run-strip route-progress" hidden>
+        <div class="active-run-copy">
+          <span data-i18n="simulationProgress">模拟进度</span>
+          <strong id="routeProgressText">0%</strong>
+        </div>
+        <div class="progress-track"><span id="routeProgressFill"></span></div>
+      </div>
+
+      <div class="panel-actions route-actions">
+        <button id="saveRouteButton" class="secondary-button" type="button">
+          <i data-lucide="bookmark-plus"></i>
+          <span data-i18n="saveRoute">保存路线</span>
+        </button>
+        <button id="routePrimaryButton" class="primary-button" type="button">
+          <i data-lucide="play"></i>
+          <span data-i18n="startRoute">开始路线</span>
+        </button>
+      </div>
+    </section>
+
+    <section id="diagnosticsPage" class="page diagnostics-page" aria-label="系统诊断">
+      <div class="diagnostics-inner">
+        <header class="page-header">
+          <div>
+            <span class="eyebrow" data-i18n="systemStatus">系统状态</span>
+            <h1 data-i18n="diagnostics">诊断</h1>
+          </div>
+          <div class="page-header-actions">
+            <button id="copyReportButton" class="icon-button" type="button" aria-label="复制报告" title="复制报告">
+              <i data-lucide="clipboard"></i>
+            </button>
+            <button id="shareReportButton" class="icon-button" type="button" aria-label="分享报告" title="分享报告">
+              <i data-lucide="share-2"></i>
+            </button>
+          </div>
+        </header>
+
+        <div id="diagnosticsToast" class="diagnostics-toast" role="status" aria-live="polite" hidden></div>
+
+        <section id="diagnosticHero" class="diagnostic-hero">
+          <div class="hero-status">
+            <span id="heroStatusIcon" class="hero-status-icon"><i data-lucide="map-pin"></i></span>
+            <div>
+              <span class="eyebrow" data-i18n="currentState">当前状态</span>
+              <h2 id="heroStatusTitle">可以启动</h2>
+              <p id="heroStatusSubtitle">3 项核心条件已就绪</p>
+            </div>
+          </div>
+          <button id="diagnosticPrimaryButton" class="compact-primary" type="button">
+            <i data-lucide="play"></i>
+            <span data-i18n="startLocation">开始定位</span>
+          </button>
+        </section>
+
+        <div class="section-title-row">
+          <h2 data-i18n="requiredPermissions">运行条件</h2>
+          <button id="refreshButton" class="text-button" type="button">
+            <i data-lucide="refresh-cw"></i>
+            <span data-i18n="refresh">刷新</span>
+          </button>
+        </div>
+        <section id="checkList" class="check-list" aria-live="polite"></section>
+
+        <div class="section-title-row">
+          <h2 data-i18n="engineStatus">模拟引擎</h2>
+          <span id="engineBadge" class="small-chip">IDLE</span>
+        </div>
+        <section class="engine-card">
+          <div class="engine-grid">
+            <div><span data-i18n="mode">模式</span><strong id="engineMode">-</strong></div>
+            <div><span data-i18n="verification">注入校验</span><strong id="engineVerification">-</strong></div>
+            <div><span data-i18n="providers">Provider</span><strong id="engineProviders">-</strong></div>
+            <div><span data-i18n="runningTime">运行时间</span><strong id="engineElapsed">-</strong></div>
+          </div>
+          <div class="engine-detail">
+            <span data-i18n="lastResult">最后结果</span>
+            <p id="engineDetail">-</p>
+          </div>
+          <div class="engine-actions">
+            <button id="diagnosticJoystickButton" class="outline-button" type="button">
+              <i data-lucide="move"></i>
+              <span data-i18n="joystick">悬浮摇杆</span>
+            </button>
+            <button id="diagnosticStopButton" class="outline-button danger" type="button" hidden>
+              <i data-lucide="square"></i>
+              <span data-i18n="stopLocation">停止定位</span>
+            </button>
+          </div>
+        </section>
+
+        <div class="section-title-row">
+          <h2 data-i18n="capabilities">跨系统能力</h2>
+        </div>
+        <section class="engine-card capability-card">
+          <div class="engine-grid">
+            <div><span data-i18n="islandProvider">胶囊策略</span><strong id="capabilityPolicy">-</strong></div>
+            <div><span data-i18n="activeSurface">当前承载</span><strong id="capabilitySurface">-</strong></div>
+            <div><span data-i18n="privilegeProvider">配置通道</span><strong id="capabilityPrivilege">-</strong></div>
+            <div><span>Shizuku</span><strong id="capabilityShizuku">-</strong></div>
+          </div>
+          <div class="engine-detail">
+            <span data-i18n="runtimeReason">选择原因</span>
+            <p id="capabilityReason">-</p>
+          </div>
+        </section>
+
+        <div class="section-title-row">
+          <h2 data-i18n="updates">应用更新</h2>
+          <span id="updateBadge" class="small-chip">IDLE</span>
+        </div>
+        <section class="engine-card update-card">
+          <div class="update-copy">
+            <strong id="updateTitle">Local 2.2</strong>
+            <p id="updateDetail" data-i18n="updateIdle">从 GitHub Release 检查已签名的新版本</p>
+          </div>
+          <div id="updateProgress" class="progress-track update-progress" hidden>
+            <span id="updateProgressFill"></span>
+          </div>
+          <div class="engine-actions">
+            <button id="updateButton" class="outline-button update-action" type="button" data-update-action="check">
+              <i data-lucide="cloud-download"></i>
+              <span id="updateButtonLabel" data-i18n="checkUpdates">检查更新</span>
+            </button>
+          </div>
+        </section>
+
+        <div class="section-title-row">
+          <h2 data-i18n="device">设备</h2>
+        </div>
+        <section class="device-card">
+          <div class="device-row"><span data-i18n="deviceModel">机型</span><strong id="deviceModel">-</strong></div>
+          <div class="device-row"><span>Android</span><strong id="deviceAndroid">-</strong></div>
+          <div class="device-row"><span data-i18n="securityPatch">安全补丁</span><strong id="devicePatch">-</strong></div>
+          <div class="device-row"><span data-i18n="package">应用包</span><strong id="devicePackage">-</strong></div>
+          <div class="device-row"><span>Version</span><strong id="deviceVersion">-</strong></div>
+        </section>
+      </div>
+    </section>
+
+    <nav class="bottom-nav" aria-label="主导航">
+      <span id="tabIndicator" class="tab-indicator" aria-hidden="true"></span>
+      <button type="button" data-tab="map" class="active">
+        <i data-lucide="map"></i>
+        <span data-i18n="mapTab">地图</span>
+      </button>
+      <button type="button" data-tab="route">
+        <i data-lucide="route"></i>
+        <span data-i18n="routeTab">路线</span>
+      </button>
+      <button type="button" data-tab="diagnostics">
+        <i data-lucide="activity"></i>
+        <span data-i18n="diagnosticsTab">诊断</span>
+      </button>
+    </nav>
+
+    <div id="sheetBackdrop" class="sheet-backdrop" hidden>
+      <section id="searchSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="searchSheetTitle" hidden>
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="sheet-header">
+          <div>
+            <span class="eyebrow" data-i18n="search">搜索</span>
+            <h2 id="searchSheetTitle" data-i18n="searchTitle">地点与坐标</h2>
+          </div>
+          <button class="icon-button subtle sheet-close" type="button" aria-label="关闭" title="关闭"><i data-lucide="x"></i></button>
+        </header>
+        <div class="search-field">
+          <i data-lucide="search"></i>
+          <input id="searchInput" type="search" autocomplete="off" spellcheck="false" placeholder="地点、地址或 31.2304, 121.4737">
+          <button id="searchClearButton" class="input-clear" type="button" aria-label="清除" title="清除" hidden><i data-lucide="x"></i></button>
+        </div>
+        <div id="searchStatus" class="search-status" aria-live="polite"></div>
+        <div id="searchResults" class="result-list"></div>
+      </section>
+
+      <section id="settingsSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsSheetTitle" hidden>
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="sheet-header">
+          <div>
+            <span class="eyebrow" data-i18n="preferences">偏好设置</span>
+            <h2 id="settingsSheetTitle" data-i18n="settings">设置</h2>
+          </div>
+          <button class="icon-button subtle sheet-close" type="button" aria-label="关闭" title="关闭"><i data-lucide="x"></i></button>
+        </header>
+
+        <div class="settings-list">
+          <div class="setting-row">
+            <div><strong data-i18n="language">语言</strong><span data-i18n="languageHint">系统 / 中文 / English</span></div>
+            <div class="segmented-control compact" role="group" aria-label="语言">
+              <button type="button" data-setting-language="system" data-i18n="languageSystem">系统</button>
+              <button type="button" data-setting-language="zh">中文</button>
+              <button type="button" data-setting-language="en">EN</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div><strong data-i18n="distanceUnit">距离单位</strong><span data-i18n="distanceUnitHint">用于速度与路线</span></div>
+            <div class="segmented-control compact" role="group" aria-label="距离单位">
+              <button type="button" data-setting-units="km">km</button>
+              <button type="button" data-setting-units="mi">mi</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div><strong data-i18n="mapLayer">地图图层</strong><span data-i18n="mapLayerHint">国内与海外自动匹配坐标系</span></div>
+            <div class="segmented-control compact" role="group" aria-label="地图图层">
+              <button type="button" data-setting-layer="road" data-i18n="roadMap">道路</button>
+              <button type="button" data-setting-layer="satellite" data-i18n="satelliteMap">卫星</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div><strong data-i18n="islandMode">灵动胶囊样式</strong><span data-i18n="islandModeHint">自动选择系统接口、悬浮岛或通知</span></div>
+            <div class="segmented-control compact" role="group" aria-label="灵动胶囊样式">
+              <button type="button" data-setting-island="auto" data-i18n="islandAuto">自动</button>
+              <button type="button" data-setting-island="system" data-i18n="islandSystem">系统</button>
+              <button type="button" data-setting-island="overlay" data-i18n="islandOverlay">悬浮</button>
+              <button type="button" data-setting-island="notification" data-i18n="islandNotification">通知</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-actions">
+          <button id="exportDataButton" class="outline-button" type="button"><i data-lucide="file-json-2"></i><span data-i18n="exportData">分享本地数据</span></button>
+          <button id="clearRecentsButton" class="outline-button" type="button"><i data-lucide="history"></i><span data-i18n="clearRecents">清除历史</span></button>
+          <button id="settingsUpdateButton" class="outline-button update-settings-button" type="button">
+            <i data-lucide="cloud-download"></i>
+            <span id="settingsUpdateLabel" data-i18n="checkUpdates">检查更新</span>
+          </button>
+        </div>
+
+        <div class="about-block">
+          <div>
+            <strong>Virtual Location · Local 2.2</strong>
+            <span>versionCode 20261228</span>
+          </div>
+          <div class="license-note">
+            Leaflet 1.9.4 · Lucide Icons · Shizuku 13.1.5 · GitHub Releases · Photon · AMap / Tencent / Esri / OpenStreetMap
+          </div>
+        </div>
+      </section>
+
+      <section id="requiredSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="requiredSheetTitle" hidden>
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <header class="sheet-header">
+          <div>
+            <span class="eyebrow" data-i18n="setupRequired">需要配置</span>
+            <h2 id="requiredSheetTitle" data-i18n="completeSetup">完成运行条件</h2>
+          </div>
+          <button class="icon-button subtle sheet-close" type="button" aria-label="关闭" title="关闭"><i data-lucide="x"></i></button>
+        </header>
+        <div id="requiredList" class="required-list"></div>
+      </section>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="leaflet.js"></script>
+  <script src="gcj.js"></script>
+  <script src="lucide.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

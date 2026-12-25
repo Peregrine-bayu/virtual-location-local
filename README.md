@@ -1,0 +1,133 @@
+# Virtual Location Local 2.2
+
+面向 Android 的无 Root 虚拟定位与跨系统胶囊测试工具。工程按用户给定的包名和版本号构建，不依赖 Gradle、Google Play Services、广告、计费或第三方定位 SDK。
+
+- 包名：`com.hopefactory2021.fakegpslocation`
+- versionCode：`20261228`
+- versionName：`Local 2.2`
+- minSdk：23
+- targetSdk：35
+- 产物：[outputs/VirtualLocationLocal-2.2-refined.apk](outputs/VirtualLocationLocal-2.2-refined.apk)
+- GitHub：<https://github.com/Peregrine-bayu/virtual-location-local>
+
+## 功能
+
+- 全幅道路/卫星地图，国内 GCJ-02 与 WGS-84 自动转换
+- 地图选点、地点搜索、坐标输入、反向地理编码
+- 收藏、最近位置、路线保存和本地 JSON 导出
+- 固定位置、直线/道路路线、循环路线、速度控制
+- 持续前台服务、provider 注入校验、进程被杀后的粘性恢复
+- 米制悬浮摇杆，支持拖动、关闭和步行/跑步/驾车速度档位
+- 权限、模拟位置应用、定位开关、电池限制、悬浮窗和引擎状态诊断
+- 默认跟随系统语言，可切换 System / 中文 / English
+- 公里/英里、道路/卫星图层、深色模式、系统字号与安全区适配
+- 蓝色图标覆盖自适应/圆形/单色启动图标、全密度 PNG、通知、Splash 与 `android:logo`
+- 独立圆形地图工具、透明胶囊搜索/路线栏、高模糊 Sheet 与可拖拽关闭回弹
+- 底部 Liquid Glass 胶囊可拖动，使用速度拉伸、连续图标邻近、方向高光和惯性弹簧
+- 统一 Island Provider：Android 16+ 标准 Live Updates →顶部悬浮胶囊→常驻通知自动降级
+- 跨机型顶部悬浮胶囊支持展开、模糊背景、固定位置/路线进度和停止自动清理
+- 可选 Shizuku 13.1.5（UID 2000）一键配置模拟位置、权限、悬浮窗与电池白名单
+- 诊断页展示当前胶囊策略、承载 Provider、配置通道、Shizuku 状态与选择原因
+- 内置 GitHub 更新键：读取最新 Release 的 `update.json`，下载 APK 并强制校验 SHA-256
+
+## 构建
+
+需要 Android SDK 的 `android-35` 平台和 `build-tools/35.0.0`。默认从
+`/home/spectre/.android-sdk-dshlink` 读取，也可通过 `ANDROID_SDK_ROOT` 覆盖：
+
+```bash
+./tools/build.sh
+```
+
+产物写入 `outputs/`。模拟器运行时测试版可构建为 debuggable APK，仅写入
+`work/build/`，不会覆盖交付包：
+
+```bash
+DEBUGGABLE=1 ./tools/build.sh
+```
+
+签名脚本首次运行时在本机 `.signing/local-release.p12` 生成独立本地发布密钥。
+该密钥与原 Google Play 版本不同，因此不能直接覆盖升级已安装的同名商店版。
+
+## 自动更新与发布
+
+版本、标签和 APK 名统一维护在 `app/version.env`。执行一次更新发行：
+
+```bash
+# 1. 修改 app/version.env 中的 VERSION_CODE、VERSION_NAME、APK_NAME、RELEASE_TAG
+# 2. 在本地验证构建
+./tools/build.sh
+
+# 3. 提交版本并推送匹配的 Tag
+git tag v2.3.20261229
+git push origin main
+git push origin v2.3.20261229
+```
+
+`.github/workflows/release.yml` 会安装 Android 35 SDK、运行纯 Java 回归、使用仓库
+Secrets 恢复更新签名密钥、构建 APK/`update.json`/SHA-256，并创建或更新 GitHub Release。
+应用内“检查更新”会读取最新公开 Release；下载完成并校验 SHA-256 后才允许打开系统安装器。
+
+仓库需配置以下 Actions Secrets：
+
+- `ANDROID_KEYSTORE_BASE64`：发布 keystore 的 Base64
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_PASSWORD`
+
+## 测试
+
+```bash
+# 地理与路线算法
+mkdir -p work/test-classes
+javac --release 8 -Xlint:-options \
+  -cp /home/spectre/.android-sdk-dshlink/platforms/android-35/android.jar \
+  -d work/test-classes \
+  app/src/main/java/com/hopefactory2021/fakegpslocation/GeoMath.java \
+  tests/GeoMathHarness.java
+java -cp work/test-classes:/home/spectre/.android-sdk-dshlink/platforms/android-35/android.jar \
+  com.hopefactory2021.fakegpslocation.GeoMathHarness
+
+# 跨系统 Island Provider 决策
+mkdir -p work/test-capability-classes
+javac --release 8 -Xlint:-options \
+  -cp /home/spectre/.android-sdk-dshlink/platforms/android-35/android.jar:tests/libs/json-20240303.jar \
+  -d work/test-capability-classes \
+  app/src/main/java/com/hopefactory2021/fakegpslocation/CapabilityManager.java \
+  app/src/main/java/com/hopefactory2021/fakegpslocation/AppRepository.java \
+  app/src/main/java/com/hopefactory2021/fakegpslocation/GeoMath.java \
+  tests/CapabilityHarness.java
+java -cp work/test-capability-classes:tests/libs/json-20240303.jar:/home/spectre/.android-sdk-dshlink/platforms/android-35/android.jar \
+  com.hopefactory2021.fakegpslocation.CapabilityHarness
+
+# 无头 Chromium UI 回归（需先在 work/ui-test 安装 playwright-core）
+node --check app/src/main/assets/map/app.js
+node work/ui-test/ui-smoke.mjs
+```
+
+## 目录
+
+- `app/src/main/java/.../SimulationService.java`：统一模拟引擎
+- `app/src/main/java/.../JoystickOverlay.java`：悬浮摇杆
+- `app/src/main/java/.../IslandOverlay.java`：跨机型顶部悬浮胶囊
+- `app/src/main/java/.../CapabilityManager.java`：统一 Island Provider 解析
+- `app/src/main/java/.../ShizukuController.java` / `ShizukuApi24.java`：Shizuku 权限探测与一键配置
+- `app/src/main/java/.../UpdateManager.java`：GitHub Release 检查、下载与 SHA-256 校验
+- `app/src/main/java/.../UpdateFileProvider.java`：向系统安装器只读提供已校验 APK
+- `app/src/main/java/.../MainActivity.java`：安全 WebView 宿主与原生桥接
+- `app/src/main/java/.../AppRepository.java`：本地数据与状态存储
+- `app/src/main/java/.../GeoMath.java`：坐标解析、测地线与路线插值
+- `app/src/main/assets/map/`：本地前端、地图、图标与许可证
+- `app/libs/shizuku/`：本地化的 Shizuku 13.1.5 官方 API/Provider 与 MIT 许可
+- `tools/build.sh`：无 Gradle 的可重复构建脚本
+- `work/ui-test/ui-smoke.mjs`：62 项 UI 交互回归（含更新键、Provider 卡片、
+  Shizuku 入口、胶囊样式切换、惯性弹簧、Sheet 拖拽、320 px 小屏与深色对比度）
+- `.github/workflows/release.yml`：Tag 驱动的签名构建与 GitHub Release 发布
+
+详细手机基线、旧版缺陷、翻新方案与 Android 运行时验收见
+[outputs/排查与翻新报告.md](outputs/排查与翻新报告.md)，设计依据见
+[outputs/设计对标与UI规范.md](outputs/设计对标与UI规范.md)。
+
+手机恢复连接后，可运行 `outputs/install-fixed-apk.sh` 覆盖补装当前修复版；
+脚本不会清除数据，也不会主动启动应用 Activity。若荣耀在覆盖更新后短暂把本应用
+任务顶到前台，脚本会恢复安装前正在使用的已有应用任务。

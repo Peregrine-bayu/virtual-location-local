@@ -1,0 +1,10 @@
+.signing/
+work/
+.idea/
+.gradle/
+*.iml
+local.properties
+outputs/*.apk
+outputs/*.apk.sha256
+outputs/update.json
+outputs/screenshots/emulator-launch*.png

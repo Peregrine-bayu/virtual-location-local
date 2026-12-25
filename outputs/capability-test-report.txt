@@ -1,0 +1,10 @@
+PASS auto -> standard live updates
+PASS auto on older Android -> floating capsule
+PASS auto without overlay -> ongoing notification
+PASS explicit overlay overrides system provider
+PASS explicit overlay without permission falls back
+PASS explicit system on older Android falls back
+PASS notification-only preference
+PASS missing notification permission
+PASS system permission missing on API 36
+CapabilityHarness: 9 checks passed

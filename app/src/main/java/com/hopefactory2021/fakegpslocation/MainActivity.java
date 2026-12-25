@@ -425,6 +425,7 @@ public final class MainActivity extends Activity {
             env.put("island", island);
             env.put("liveCapsule", island.optBoolean("systemAllowed", false));
             env.put("shizuku", ShizukuController.status(this));
+            env.put("privilege", CapabilityManager.privilegeState(this));
             env.put("serviceRunning", SimulationService.isSimulationServiceRunning(this));
             env.put("manufacturer", Build.MANUFACTURER);
             env.put("model", Build.MODEL);

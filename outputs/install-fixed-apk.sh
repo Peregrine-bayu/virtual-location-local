@@ -2,7 +2,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APK="$ROOT/outputs/VirtualLocationLocal-2.2-refined.apk"
+# shellcheck source=../app/version.env
+source "$ROOT/app/version.env"
+APK="$ROOT/outputs/$APK_NAME"
 PKG="com.hopefactory2021.fakegpslocation"
 SERIAL="${1:-${ANDROID_SERIAL:-}}"
 

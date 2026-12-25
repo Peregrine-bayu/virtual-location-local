@@ -1,13 +1,13 @@
-# Virtual Location Local 2.2
+# Virtual Location Local 2.3
 
 面向 Android 的无 Root 虚拟定位与跨系统胶囊测试工具。工程按用户给定的包名和版本号构建，不依赖 Gradle、Google Play Services、广告、计费或第三方定位 SDK。
 
 - 包名：`com.hopefactory2021.fakegpslocation`
-- versionCode：`20261228`
-- versionName：`Local 2.2`
+- versionCode：`20261229`
+- versionName：`Local 2.3`
 - minSdk：23
 - targetSdk：35
-- 产物：[outputs/VirtualLocationLocal-2.2-refined.apk](outputs/VirtualLocationLocal-2.2-refined.apk)
+- 产物：[outputs/VirtualLocationLocal-2.3-refined.apk](outputs/VirtualLocationLocal-2.3-refined.apk)
 - GitHub：<https://github.com/Peregrine-bayu/virtual-location-local>
 
 ## 功能
@@ -21,7 +21,8 @@
 - 权限、模拟位置应用、定位开关、电池限制、悬浮窗和引擎状态诊断
 - 默认跟随系统语言，可切换 System / 中文 / English
 - 公里/英里、道路/卫星图层、深色模式、系统字号与安全区适配
-- 蓝色图标覆盖自适应/圆形/单色启动图标、全密度 PNG、通知、Splash 与 `android:logo`
+- 自有渐变蓝环形定位 Logo，覆盖自适应/圆形/单色图标、全密度 PNG、通知、Splash、
+  `android:logo`、应用顶栏和设置 About
 - 独立圆形地图工具、透明胶囊搜索/路线栏、高模糊 Sheet 与可拖拽关闭回弹
 - 底部 Liquid Glass 胶囊可拖动，使用速度拉伸、连续图标邻近、方向高光和惯性弹簧
 - 统一 Island Provider：Android 16+ 标准 Live Updates →顶部悬浮胶囊→常驻通知自动降级
@@ -59,9 +60,9 @@ DEBUGGABLE=1 ./tools/build.sh
 ./tools/build.sh
 
 # 3. 提交版本并推送匹配的 Tag
-git tag v2.3.20261229
+git tag v2.4.20261230
 git push origin main
-git push origin v2.3.20261229
+git push origin v2.4.20261230
 ```
 
 `.github/workflows/release.yml` 会安装 Android 35 SDK、运行纯 Java 回归、使用仓库
@@ -118,10 +119,12 @@ node work/ui-test/ui-smoke.mjs
 - `app/src/main/java/.../AppRepository.java`：本地数据与状态存储
 - `app/src/main/java/.../GeoMath.java`：坐标解析、测地线与路线插值
 - `app/src/main/assets/map/`：本地前端、地图、图标与许可证
+- `branding/logo-master.png`：用户确认的品牌 Logo 母版
+- `tools/generate_icons.py`：从母版生成全部 Android/Web 图标与单色通知遮罩
 - `app/libs/shizuku/`：本地化的 Shizuku 13.1.5 官方 API/Provider 与 MIT 许可
 - `tools/build.sh`：无 Gradle 的可重复构建脚本
-- `work/ui-test/ui-smoke.mjs`：62 项 UI 交互回归（含更新键、Provider 卡片、
-  Shizuku 入口、胶囊样式切换、惯性弹簧、Sheet 拖拽、320 px 小屏与深色对比度）
+- `work/ui-test/ui-smoke.mjs`：66 项 UI 交互回归（含品牌位、动态版本、更新键、
+  Provider 卡片、Shizuku 入口、胶囊样式切换、惯性弹簧、Sheet 拖拽和深色对比度）
 - `.github/workflows/release.yml`：Tag 驱动的签名构建与 GitHub Release 发布
 
 详细手机基线、旧版缺陷、翻新方案与 Android 运行时验收见

@@ -159,6 +159,9 @@
       providerNotification: '常驻通知',
       providerAuto: '自动选择',
       elevatedStandard: '标准权限已就绪',
+      elevatedDeviceOwner: 'Device Owner 设备管理',
+      elevatedProfileOwner: 'Profile Owner 工作资料',
+      dhizukuDetected: '检测到 Dhizuku',
       elevatedNormal: '普通应用 + 用户授权',
       elevatedShizukuReady: 'Shizuku 可一键配置',
       elevatedShizukuMissing: 'Shizuku 未安装',
@@ -384,6 +387,9 @@
       providerNotification: 'Ongoing notification',
       providerAuto: 'Automatic',
       elevatedStandard: 'Standard permissions ready',
+      elevatedDeviceOwner: 'Device Owner management',
+      elevatedProfileOwner: 'Profile Owner work profile',
+      dhizukuDetected: 'Dhizuku detected',
       elevatedNormal: 'Normal app + user grants',
       elevatedShizukuReady: 'Shizuku setup available',
       elevatedShizukuMissing: 'Shizuku not installed',
@@ -1067,7 +1073,7 @@
     setText('navTitle', t(key));
     setText('navSubtitle', ui.tab === 'route'
       ? waypointCountText(ui.routePoints.length)
-      : 'Local 2.2');
+      : ((ui.state && ui.state.versionName) || 'Local'));
     const button = $('brandButton');
     if (button) {
       button.setAttribute('aria-label', t(key));
@@ -1493,7 +1499,7 @@
     const update = ui.state && ui.state.update ? ui.state.update : {};
     const status = String(update.status || 'idle');
     const progress = Math.max(0, Math.min(100, Number(update.progress || 0)));
-    const currentName = update.currentVersionName || (ui.state && ui.state.versionName) || 'Local 2.2';
+    const currentName = update.currentVersionName || (ui.state && ui.state.versionName) || 'Local';
     const currentCode = update.currentVersionCode || (ui.state && ui.state.versionCode) || 0;
     const latestName = update.latestVersionName || '';
     const latestCode = update.latestVersionCode || 0;
@@ -1574,6 +1580,11 @@
       return;
     }
     const model = updateUiModel();
+    const versionName = (ui.state && ui.state.versionName) || 'Virtual Location';
+    const versionCode = (ui.state && ui.state.versionCode) || '-';
+    document.title = 'Virtual Location · ' + versionName;
+    setText('aboutVersionName', 'Virtual Location · ' + versionName);
+    setText('aboutVersionCode', 'versionCode ' + versionCode);
     const diagnosticsButton = $('updateButton');
     if (diagnosticsButton) {
       diagnosticsButton.disabled = model.disabled;
@@ -1750,6 +1761,7 @@
 
     const island = env.island || {};
     const shizuku = env.shizuku || {};
+    const privilege = env.privilege || {};
     const provider = island.provider
       || simulation.islandProvider
       || (env.liveCapsule ? 'system' : 'notification');
@@ -1757,7 +1769,9 @@
     setText('capabilityPolicy', providerLabel(preference) + ' → ' + providerLabel(provider));
     setText('capabilitySurface', providerLabel(provider));
     setText('capabilityPrivilege',
-      (env.fineLocation && env.mockLocation) ? t('elevatedStandard')
+      privilege.deviceOwner ? t('elevatedDeviceOwner')
+        : privilege.profileOwner ? t('elevatedProfileOwner')
+        : (env.fineLocation && env.mockLocation) ? t('elevatedStandard')
         : shizuku.running && shizuku.permissionGranted ? t('elevatedShizukuReady')
           : t('elevatedNormal'));
     const shizukuText = !shizuku.supported ? t('shizukuUnavailable')
@@ -1769,7 +1783,9 @@
       ? (shizuku.lastOk ? t('shizukuSetupComplete') : shizuku.lastMessage || shizuku.lastAction)
       : '';
     const reason = islandReasonLabel(island.reason || '');
-    setText('capabilityReason', [reason, shizukuResult].filter(Boolean).join(' · ') || t('none'));
+    const dhizuku = privilege.dhizukuInstalled ? t('dhizukuDetected') : '';
+    setText('capabilityReason',
+      [reason, shizukuResult, dhizuku].filter(Boolean).join(' · ') || t('none'));
 
     setText('deviceModel', [env.manufacturer, env.model].filter(Boolean).join(' ') || t('deviceUnknown'));
     setText('deviceAndroid', (env.androidRelease || '-') + ' / API ' + (env.sdkInt || '-'));

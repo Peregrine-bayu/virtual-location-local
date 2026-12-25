@@ -6,7 +6,7 @@
   <meta name="format-detection" content="telephone=no">
   <meta name="theme-color" content="#F2F5F4">
   <meta name="color-scheme" content="light dark">
-  <title>Virtual Location Local 2.2</title>
+  <title>Virtual Location</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="leaflet.css">
   <link rel="stylesheet" href="styles.css">
@@ -23,9 +23,10 @@
       </button>
 
       <button id="brandButton" class="brand-button nav-title-button" type="button" aria-label="Map">
+        <span class="brand-mark" aria-hidden="true"><img src="brand-mark.png" alt=""></span>
         <span class="brand-copy">
           <strong id="navTitle">地图</strong>
-          <small id="navSubtitle">Local 2.2</small>
+          <small id="navSubtitle">Local</small>
         </span>
       </button>
 
@@ -262,7 +263,7 @@
         </div>
         <section class="engine-card update-card">
           <div class="update-copy">
-            <strong id="updateTitle">Local 2.2</strong>
+            <strong id="updateTitle">Virtual Location</strong>
             <p id="updateDetail" data-i18n="updateIdle">从 GitHub Release 检查已签名的新版本</p>
           </div>
           <div id="updateProgress" class="progress-track update-progress" hidden>
@@ -378,9 +379,12 @@
         </div>
 
         <div class="about-block">
-          <div>
-            <strong>Virtual Location · Local 2.2</strong>
-            <span>versionCode 20261228</span>
+          <div class="about-brand">
+            <img class="about-logo" src="brand-mark.png" alt="">
+            <div>
+              <strong id="aboutVersionName">Virtual Location</strong>
+              <span id="aboutVersionCode">versionCode -</span>
+            </div>
           </div>
           <div class="license-note">
             Leaflet 1.9.4 · Lucide Icons · Shizuku 13.1.5 · GitHub Releases · Photon · AMap / Tencent / Esri / OpenStreetMap

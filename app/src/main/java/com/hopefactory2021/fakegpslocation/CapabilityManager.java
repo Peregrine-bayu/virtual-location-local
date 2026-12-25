@@ -1,6 +1,7 @@
 package com.hopefactory2021.fakegpslocation;
 
 import android.app.AppOpsManager;
+import android.app.admin.DevicePolicyManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -120,5 +121,36 @@ final class CapabilityManager {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    static JSONObject privilegeState(Context context) {
+        JSONObject out = new JSONObject();
+        boolean deviceOwner = false;
+        boolean profileOwner = false;
+        try {
+            DevicePolicyManager policyManager = (DevicePolicyManager) context
+                    .getSystemService(Context.DEVICE_POLICY_SERVICE);
+            if (policyManager != null) {
+                deviceOwner = policyManager.isDeviceOwnerApp(context.getPackageName());
+                profileOwner = policyManager.isProfileOwnerApp(context.getPackageName());
+            }
+        } catch (Throwable ignored) {
+        }
+        boolean dhizukuInstalled = false;
+        try {
+            context.getPackageManager().getPackageInfo("com.rosan.dhizuku", 0);
+            dhizukuInstalled = true;
+        } catch (Throwable ignored) {
+        }
+        String authority = deviceOwner ? "device_owner"
+                : profileOwner ? "profile_owner" : "normal_app";
+        try {
+            out.put("deviceOwner", deviceOwner);
+            out.put("profileOwner", profileOwner);
+            out.put("dhizukuInstalled", dhizukuInstalled);
+            out.put("authority", authority);
+        } catch (JSONException ignored) {
+        }
+        return out;
     }
 }

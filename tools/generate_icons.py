@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Generate density-specific blue launcher fallbacks matching the adaptive icon."""
+"""Generate every launcher, notification, splash, and in-app brand asset."""
 
 from pathlib import Path
+
 from PIL import Image, ImageDraw
 
 
 ROOT = Path(__file__).resolve().parents[1]
 RES = ROOT / "app" / "src" / "main" / "res"
+WEB_ASSETS = ROOT / "app" / "src" / "main" / "assets" / "map"
+MASTER = ROOT / "branding" / "logo-master.png"
 DENSITIES = {
     "mdpi": 48,
     "hdpi": 72,
@@ -14,52 +17,92 @@ DENSITIES = {
     "xxhdpi": 144,
     "xxxhdpi": 192,
 }
-BLUE = (0, 122, 255, 255)
-WHITE = (255, 255, 255, 255)
 
 
-def draw_icon(size: int, round_icon: bool) -> Image.Image:
+def source_image() -> Image.Image:
+    return Image.open(MASTER).convert("RGBA")
+
+
+def shape_mask(size: int, round_icon: bool) -> Image.Image:
     scale = 4
-    canvas_size = size * scale
-    image = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(image)
-    margin = canvas_size * 0.035
-    box = (margin, margin, canvas_size - margin, canvas_size - margin)
-
+    mask = Image.new("L", (size * scale, size * scale), 0)
+    draw = ImageDraw.Draw(mask)
+    margin = size * scale * 0.035
+    box = (
+        margin,
+        margin,
+        size * scale - margin,
+        size * scale - margin,
+    )
     if round_icon:
-        draw.ellipse(box, fill=BLUE)
+        draw.ellipse(box, fill=255)
     else:
-        draw.rounded_rectangle(box, radius=canvas_size * 0.225, fill=BLUE)
+        draw.rounded_rectangle(box, radius=size * scale * 0.225, fill=255)
+    return mask.resize((size, size), Image.Resampling.LANCZOS)
 
-    cx = canvas_size * 0.5
-    cy = canvas_size * 0.43
-    radius = canvas_size * 0.205
-    tip_y = canvas_size * 0.79
-    draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=WHITE)
-    draw.polygon(
-        [
-            (cx - radius * 0.82, cy + radius * 0.46),
-            (cx + radius * 0.82, cy + radius * 0.46),
-            (cx, tip_y),
-        ],
-        fill=WHITE,
+
+def full_icon(size: int, round_icon: bool = False, masked: bool = True) -> Image.Image:
+    image = source_image().resize((size, size), Image.Resampling.LANCZOS)
+    if masked:
+        image.putalpha(shape_mask(size, round_icon))
+    return image
+
+
+def white_silhouette(size: int, content_ratio: float) -> Image.Image:
+    source = source_image()
+    width, height = source.size
+    pixels = source.load()
+    mask = Image.new("L", source.size, 0)
+    mask_pixels = mask.load()
+    for y in range(height):
+        for x in range(width):
+            red, green, _blue, _alpha = pixels[x, y]
+            edge = min(red, green)
+            alpha = max(0, min(255, round((edge - 150) * 255 / 85)))
+            mask_pixels[x, y] = alpha
+    box = mask.getbbox()
+    if box is None:
+        raise RuntimeError(f"No white logo shape found in {MASTER}")
+    cropped = mask.crop(box)
+    max_side = max(1, round(size * content_ratio))
+    scale = min(max_side / cropped.width, max_side / cropped.height)
+    target_width = max(1, round(cropped.width * scale))
+    target_height = max(1, round(cropped.height * scale))
+    cropped = cropped.resize((target_width, target_height), Image.Resampling.LANCZOS)
+    alpha = Image.new("L", (size, size), 0)
+    alpha.paste(
+        cropped,
+        ((size - target_width) // 2, (size - target_height) // 2),
     )
-    # Round the pin tip to avoid a hard polygon point.
-    draw.ellipse(
-        (cx - radius * 0.18, tip_y - radius * 0.18, cx + radius * 0.18, tip_y + radius * 0.18),
-        fill=WHITE,
-    )
-    hole = canvas_size * 0.072
-    draw.ellipse((cx - hole, cy - hole, cx + hole, cy + hole), fill=BLUE)
-    return image.resize((size, size), Image.Resampling.LANCZOS)
+    out = Image.new("RGBA", (size, size), (255, 255, 255, 0))
+    out.putalpha(alpha)
+    return out
 
 
 def main() -> None:
     for density, size in DENSITIES.items():
         directory = RES / f"mipmap-{density}"
         directory.mkdir(parents=True, exist_ok=True)
-        draw_icon(size, False).save(directory / "ic_launcher.png", optimize=True)
-        draw_icon(size, True).save(directory / "ic_launcher_round.png", optimize=True)
+        full_icon(size, round_icon=False).save(directory / "ic_launcher.png", optimize=True)
+        full_icon(size, round_icon=True).save(
+            directory / "ic_launcher_round.png", optimize=True
+        )
+
+    drawable = RES / "drawable-nodpi"
+    drawable.mkdir(parents=True, exist_ok=True)
+    full_icon(432, masked=False).save(
+        drawable / "ic_launcher_foreground.png", optimize=True
+    )
+    white_silhouette(432, 0.68).save(
+        drawable / "ic_launcher_monochrome.png", optimize=True
+    )
+    full_icon(288, masked=False).save(
+        drawable / "ic_launcher_brand.png", optimize=True
+    )
+    white_silhouette(96, 0.82).save(drawable / "ic_notification.png", optimize=True)
+
+    WEB_ASSETS.mkdir(parents=True, exist_ok=True)
+    full_icon(256, masked=False).save(WEB_ASSETS / "brand-mark.png", optimize=True)
 
 
 if __name__ == "__main__":

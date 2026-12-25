@@ -55,7 +55,7 @@ final class IslandOverlay extends View {
     private float downX;
     private float downY;
     private String title = "Location active";
-    private String detail = "Local 2.2";
+    private String detail = "Virtual Location";
     private String metric = "LIVE";
     private int statusKind = STATUS_RUNNING;
     private int progressPercent;
@@ -340,7 +340,7 @@ final class IslandOverlay extends View {
 
         textPaint.setTextSize(sp(9.5f));
         textPaint.setColor(0xFF8E8E93);
-        canvas.drawText("FLOATING ISLAND · LOCAL 2.2", pill.left + dp(19),
+        canvas.drawText("FLOATING ISLAND · LOCAL", pill.left + dp(19),
                 pill.top + dp(80), textPaint);
     }
 

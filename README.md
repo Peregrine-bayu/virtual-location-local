@@ -1,13 +1,13 @@
-# Virtual Location Local 2.5
+# Virtual Location Local 2.6
 
 面向 Android 的无 Root 虚拟定位与跨系统胶囊测试工具。工程按用户给定的包名和版本号构建，不依赖 Gradle、Google Play Services、广告、计费或第三方定位 SDK。
 
 - 包名：`com.hopefactory2021.fakegpslocation`
-- versionCode：`20261231`
-- versionName：`Local 2.5`
+- versionCode：`20261232`
+- versionName：`Local 2.6`
 - minSdk：23
 - targetSdk：35
-- 产物：[outputs/VirtualLocationLocal-2.5-refined.apk](outputs/VirtualLocationLocal-2.5-refined.apk)
+- 产物：[outputs/VirtualLocationLocal-2.6-refined.apk](outputs/VirtualLocationLocal-2.6-refined.apk)
 - GitHub：<https://github.com/Peregrine-bayu/virtual-location-local>
 
 ## 功能
@@ -66,9 +66,9 @@ DEBUGGABLE=1 ./tools/build.sh
 ./tools/build.sh
 
 # 3. 提交版本并推送匹配的 Tag
-git tag v2.6.20261232
+git tag v2.7.20261233
 git push origin main
-git push origin v2.6.20261232
+git push origin v2.7.20261233
 ```
 
 `.github/workflows/release.yml` 会安装 Android 35 SDK、运行纯 Java 回归、使用仓库

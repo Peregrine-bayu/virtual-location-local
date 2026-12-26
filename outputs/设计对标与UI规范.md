@@ -188,6 +188,8 @@
   系统安装器/权限引导；失败时保留可重试动作与诊断 code。
 - 更新只读取公开 GitHub Release 的 `update.json` 与签名 APK，不以网页正文或文件名猜版本；
   只接受 HTTPS，下载后强制比对 SHA-256。
+- 默认请求 `releases/latest/download/update.json` 直连地址并禁用缓存，GitHub API 只作备用；
+  更新卡标题与 Settings 都保留独立刷新键，进入 Diagnostics 且缓存超过 10 分钟自动刷新。
 - 已校验 APK 保存在应用私有目录，由 exported=false 的只读 Provider 临时授权给系统安装包
   管理器；不申请外部存储权限，也不静默安装。
 - Android 8+ 未知来源权限缺失时先跳到系统设置，返回后再次点击即可安装。

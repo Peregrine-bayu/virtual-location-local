@@ -148,6 +148,8 @@
       runtimeReason: '选择原因',
       updates: '应用更新',
       checkUpdates: '检查更新',
+      refreshUpdates: '刷新更新',
+      updateRefreshing: '正在强制刷新 GitHub Release…',
       downloadUpdate: '下载更新',
       installUpdate: '安装更新',
       retryingUpdate: '重试更新',
@@ -395,6 +397,8 @@
       runtimeReason: 'Selection reason',
       updates: 'App updates',
       checkUpdates: 'Check for updates',
+      refreshUpdates: 'Refresh updates',
+      updateRefreshing: 'Force-refreshing GitHub Releases…',
       downloadUpdate: 'Download update',
       installUpdate: 'Install update',
       retryingUpdate: 'Retry update',
@@ -539,7 +543,8 @@
     lastToastError: '',
     toastTimer: null,
     pendingJoystickStart: false,
-    cancelCapsuleSpring: null
+    cancelCapsuleSpring: null,
+    updateAutoChecked: false
   };
 
   function t(key, replacements) {
@@ -1088,6 +1093,11 @@
     $$('[data-i18n]').forEach((node) => {
       node.textContent = t(node.getAttribute('data-i18n'));
     });
+    $$('[data-i18n-aria]').forEach((node) => {
+      const label = t(node.getAttribute('data-i18n-aria'));
+      node.setAttribute('aria-label', label);
+      node.title = label;
+    });
     const input = $('searchInput');
     if (input) {
       input.placeholder = t('searchHint');
@@ -1570,9 +1580,9 @@
     let icon = 'cloud-download';
     let busy = false;
     if (status === 'checking') {
-      detail = t('updateChecking');
+      detail = update.refreshForced ? t('updateRefreshing') : t('updateChecking');
       badge = 'CHECK';
-      buttonLabel = t('updateChecking');
+      buttonLabel = update.refreshForced ? t('updateRefreshing') : t('updateChecking');
       disabled = true;
       busy = true;
       icon = 'refresh-cw';
@@ -1623,7 +1633,9 @@
       action = 'install';
       icon = 'package-check';
     } else if (status === 'error') {
-      detail = t('updateError') + (update.error ? ' · ' + update.error : '');
+      detail = t('updateError')
+        + (update.error ? ' · ' + update.error : '')
+        + (update.errorDetail ? ' · ' + String(update.errorDetail).slice(0, 180) : '');
       badge = 'ERROR';
       buttonLabel = t('retryingUpdate');
       icon = 'refresh-cw';
@@ -1690,7 +1702,47 @@
         icon.outerHTML = '<i data-lucide="' + model.icon + '"></i>';
       }
     }
+    [$('updateRefreshButton'), $('settingsRefreshUpdateButton')].forEach((button) => {
+      if (!button) {
+        return;
+      }
+      button.disabled = model.status === 'checking' || model.status === 'downloading';
+      button.classList.toggle('refreshing', model.status === 'checking');
+    });
     decorateIcons();
+  }
+
+  function refreshUpdates(silent) {
+    if (!bridge) {
+      return;
+    }
+    if (typeof bridge.refreshUpdates !== 'function') {
+      if (typeof bridge.checkForUpdates !== 'function') {
+        return;
+      }
+      const legacyResponse = parseJson(bridge.checkForUpdates(), {});
+      if (legacyResponse.accepted === false) {
+        showToast(legacyResponse.detail || errorText(legacyResponse.code));
+        return;
+      }
+      if (!silent) {
+        showToast(t('updateChecking'));
+      }
+      setTimeout(() => refreshState(false), 320);
+      setTimeout(() => refreshState(false), 1400);
+      return;
+    }
+    const response = parseJson(bridge.refreshUpdates(), {});
+    if (response.accepted === false) {
+      showToast(response.detail || errorText(response.code));
+      return;
+    }
+    if (!silent) {
+      showToast(t('updateRefreshing'));
+    }
+    setTimeout(() => refreshState(false), 320);
+    setTimeout(() => refreshState(false), 1400);
+    setTimeout(() => refreshState(false), 3200);
   }
 
   function handleUpdateAction() {
@@ -1708,9 +1760,10 @@
     } else if (model.action === 'install' && typeof bridge.installUpdate === 'function') {
       response = parseJson(bridge.installUpdate(), {});
       showToast(t('updateInstalling'));
-    } else if (typeof bridge.checkForUpdates === 'function') {
-      response = parseJson(bridge.checkForUpdates(), {});
-      showToast(t('updateChecking'));
+    } else if (typeof bridge.refreshUpdates === 'function'
+        || typeof bridge.checkForUpdates === 'function') {
+      refreshUpdates(false);
+      return;
     } else {
       return;
     }
@@ -2569,6 +2622,15 @@
       clearTimeout(ui.toastTimer);
       $('toast').classList.remove('show');
       $('diagnosticsToast').hidden = true;
+      const updateState = ui.state && ui.state.update ? ui.state.update : {};
+      const checkedAt = Number(updateState.checkedAt || 0);
+      const stale = !checkedAt || Date.now() - checkedAt > 10 * 60 * 1000;
+      if (!ui.updateAutoChecked && stale
+          && updateState.status !== 'checking'
+          && updateState.status !== 'downloading') {
+        ui.updateAutoChecked = true;
+        setTimeout(() => refreshUpdates(true), 260);
+      }
     }
     document.body.setAttribute('data-tab', next);
     $('locationPanel').hidden = next !== 'map';
@@ -3179,6 +3241,8 @@
     $('clearRecentsButton').addEventListener('click', clearRecents);
     $('updateButton').addEventListener('click', handleUpdateAction);
     $('settingsUpdateButton').addEventListener('click', handleUpdateAction);
+    $('updateRefreshButton').addEventListener('click', () => refreshUpdates(false));
+    $('settingsRefreshUpdateButton').addEventListener('click', () => refreshUpdates(false));
 
     $('requiredList').addEventListener('click', (event) => {
       const button = event.target.closest('[data-required-action]');

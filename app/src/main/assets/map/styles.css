@@ -4252,7 +4252,62 @@ body[data-tab="diagnostics"] #app::after {
 }
 
 .settings-actions .update-settings-button {
+  width: 100%;
+}
+
+.settings-update-row {
+  display: grid;
   grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) 46px;
+  gap: 8px;
+}
+
+.update-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mini-refresh-button,
+.update-refresh-button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--ios-blue);
+}
+
+.mini-refresh-button {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ios-blue-soft);
+}
+
+.mini-refresh-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.update-refresh-button svg {
+  width: 19px;
+  height: 19px;
+}
+
+.mini-refresh-button.refreshing svg,
+.update-refresh-button.refreshing svg {
+  animation: update-spin 900ms linear infinite;
+}
+
+@keyframes update-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini-refresh-button.refreshing svg,
+  .update-refresh-button.refreshing svg {
+    animation: none !important;
+  }
 }
 
 @media (min-width: 760px) {

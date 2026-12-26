@@ -1102,6 +1102,13 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String refreshUpdates() {
+            return UpdateManager.refresh(
+                    MainActivity.this,
+                    () -> mainHandler.post(MainActivity.this::notifyNativeState)).toString();
+        }
+
+        @JavascriptInterface
         public String downloadUpdate() {
             return UpdateManager.download(
                     MainActivity.this,

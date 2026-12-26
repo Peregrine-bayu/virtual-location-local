@@ -261,7 +261,12 @@
 
         <div class="section-title-row">
           <h2 data-i18n="updates">应用更新</h2>
-          <span id="updateBadge" class="small-chip">IDLE</span>
+          <div class="update-header-actions">
+            <button id="updateRefreshButton" class="mini-refresh-button" type="button" data-i18n-aria="refreshUpdates" aria-label="刷新更新" title="刷新更新">
+              <i data-lucide="refresh-cw"></i>
+            </button>
+            <span id="updateBadge" class="small-chip">IDLE</span>
+          </div>
         </div>
         <section class="engine-card update-card">
           <div class="update-copy">
@@ -382,10 +387,15 @@
         <div class="settings-actions">
           <button id="exportDataButton" class="outline-button" type="button"><i data-lucide="file-json-2"></i><span data-i18n="exportData">分享本地数据</span></button>
           <button id="clearRecentsButton" class="outline-button" type="button"><i data-lucide="history"></i><span data-i18n="clearRecents">清除历史</span></button>
-          <button id="settingsUpdateButton" class="outline-button update-settings-button" type="button">
-            <i data-lucide="cloud-download"></i>
-            <span id="settingsUpdateLabel" data-i18n="checkUpdates">检查更新</span>
-          </button>
+          <div class="settings-update-row">
+            <button id="settingsUpdateButton" class="outline-button update-settings-button" type="button">
+              <i data-lucide="cloud-download"></i>
+              <span id="settingsUpdateLabel" data-i18n="checkUpdates">检查更新</span>
+            </button>
+            <button id="settingsRefreshUpdateButton" class="outline-button update-refresh-button" type="button" data-i18n-aria="refreshUpdates" aria-label="刷新更新" title="刷新更新">
+              <i data-lucide="refresh-cw"></i>
+            </button>
+          </div>
         </div>
 
         <div class="about-block">

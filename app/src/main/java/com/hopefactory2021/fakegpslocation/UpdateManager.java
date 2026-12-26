@@ -34,13 +34,15 @@ final class UpdateManager {
     }
 
     static final String REPOSITORY = "Peregrine-bayu/virtual-location-local";
+    private static final String LATEST_MANIFEST_URL =
+            "https://github.com/" + REPOSITORY + "/releases/latest/download/update.json";
     private static final String LATEST_RELEASE_API =
             "https://api.github.com/repos/" + REPOSITORY + "/releases/latest";
     private static final String PREFS = "update_state_v1";
     private static final String KEY_STATE = "state";
     private static final String UPDATE_MANIFEST_ASSET = "update.json";
-    private static final int CONNECT_TIMEOUT_MS = 15000;
-    private static final int READ_TIMEOUT_MS = 20000;
+    private static final int CONNECT_TIMEOUT_MS = 10000;
+    private static final int READ_TIMEOUT_MS = 16000;
     private static final int MAX_JSON_BYTES = 1024 * 1024;
     private static final Object STATE_LOCK = new Object();
 
@@ -71,6 +73,14 @@ final class UpdateManager {
     }
 
     static JSONObject check(Context context, Listener listener) {
+        return startCheck(context, listener, false);
+    }
+
+    static JSONObject refresh(Context context, Listener listener) {
+        return startCheck(context, listener, true);
+    }
+
+    private static JSONObject startCheck(Context context, Listener listener, boolean force) {
         if (checking || downloading) {
             return response(true, "update_busy", "An update task is already running");
         }
@@ -79,21 +89,45 @@ final class UpdateManager {
         JSONObject initial = getState(appContext);
         put(initial, "status", "checking");
         put(initial, "error", "");
+        put(initial, "errorDetail", "");
         put(initial, "progress", 0);
+        put(initial, "refreshForced", force);
+        put(initial, "checkStartedAt", System.currentTimeMillis());
+        put(initial, "source", "");
+        if (force) {
+            for (String key : new String[]{
+                    "latestVersionCode", "latestVersionName", "tag", "releaseUrl",
+                    "notes", "apkAsset", "apkUrl", "apkSize", "sha256"
+            }) {
+                initial.remove(key);
+            }
+        }
         save(appContext, initial);
         notifyChanged(listener);
         new Thread(() -> {
+            Throwable directError = null;
+            try {
+                JSONObject result = fetchDirectManifest(appContext);
+                put(result, "source", "direct_manifest");
+                save(appContext, result);
+                return;
+            } catch (Throwable error) {
+                directError = error;
+            }
             try {
                 JSONObject result = fetchLatestRelease(appContext);
+                put(result, "source", "github_api_fallback");
                 save(appContext, result);
-            } catch (Throwable error) {
-                saveError(appContext, "update_check_failed", safeMessage(error));
+            } catch (Throwable apiError) {
+                saveError(appContext, "update_check_failed",
+                        "direct=" + safeMessage(directError) + "; api=" + safeMessage(apiError));
             } finally {
                 checking = false;
                 notifyChanged(listener);
             }
         }, "virtual-location-update-check").start();
-        return response(true, "update_checking", "Checking GitHub releases");
+        return response(true, force ? "update_refreshing" : "update_checking",
+                force ? "Refreshing release metadata" : "Checking GitHub releases");
     }
 
     static JSONObject download(Context context, Listener listener) {
@@ -203,7 +237,8 @@ final class UpdateManager {
     }
 
     private static JSONObject fetchLatestRelease(Context context) throws Exception {
-        JSONObject release = new JSONObject(fetchText(LATEST_RELEASE_API, true));
+        JSONObject release = new JSONObject(fetchText(
+                LATEST_RELEASE_API, true, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, true));
         JSONArray assets = release.optJSONArray("assets");
         if (assets == null) {
             throw new IOException("Release has no assets");
@@ -219,7 +254,8 @@ final class UpdateManager {
         if (!httpsUrl(manifestUrl)) {
             throw new IOException("Release update.json asset is missing");
         }
-        JSONObject manifest = new JSONObject(fetchText(manifestUrl, false));
+        JSONObject manifest = new JSONObject(fetchText(
+                manifestUrl, false, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, true));
         long remoteCode = manifest.optLong("versionCode", 0L);
         String remoteName = manifest.optString("versionName", "").trim();
         String apkAsset = manifest.optString("apkAsset", "").trim();
@@ -257,6 +293,52 @@ final class UpdateManager {
         put(out, "checkedAt", System.currentTimeMillis());
         put(out, "error", "");
         put(out, "progress", 0);
+        put(out, "status", remoteCode > currentCode ? "available" : "up_to_date");
+        put(out, "source", "github_api_fallback");
+        if (remoteCode <= currentCode) {
+            File stale = UpdateFileProvider.updateFile(context);
+            if (stale.exists()) {
+                stale.delete();
+            }
+        }
+        return out;
+    }
+
+    private static JSONObject fetchDirectManifest(Context context) throws Exception {
+        String url = LATEST_MANIFEST_URL + "?refresh=" + System.currentTimeMillis();
+        JSONObject manifest = new JSONObject(fetchText(url, false, 9000, 14000, true));
+        long remoteCode = manifest.optLong("versionCode", 0L);
+        String remoteName = manifest.optString("versionName", "").trim();
+        String tag = manifest.optString("tag", "").trim();
+        String apkAsset = manifest.optString("apkAsset", "").trim();
+        String sha256 = manifest.optString("sha256", "").trim().toLowerCase(Locale.US);
+        if (remoteCode <= 0 || remoteName.length() == 0
+                || !tag.matches("[A-Za-z0-9._-]+")
+                || !apkAsset.endsWith(".apk") || apkAsset.contains("/")
+                || apkAsset.contains("\\") || !sha256.matches("[0-9a-f]{64}")) {
+            throw new IOException("Latest update.json is invalid");
+        }
+        long currentCode = currentVersionCode(context);
+        JSONObject out = getState(context);
+        put(out, "currentVersionCode", currentCode);
+        put(out, "currentVersionName", currentVersionName(context));
+        put(out, "latestVersionCode", remoteCode);
+        put(out, "latestVersionName", remoteName);
+        put(out, "tag", tag);
+        put(out, "releaseUrl",
+                "https://github.com/" + REPOSITORY + "/releases/tag/" + tag);
+        put(out, "notes", limit(manifest.optString("notes", ""), 1200));
+        put(out, "apkAsset", apkAsset);
+        put(out, "apkUrl",
+                "https://github.com/" + REPOSITORY + "/releases/download/"
+                        + tag + "/" + apkAsset);
+        put(out, "apkSize", manifest.optLong("apkSize", 0L));
+        put(out, "sha256", sha256);
+        put(out, "checkedAt", System.currentTimeMillis());
+        put(out, "error", "");
+        put(out, "errorDetail", "");
+        put(out, "progress", 0);
+        put(out, "source", "direct_manifest");
         put(out, "status", remoteCode > currentCode ? "available" : "up_to_date");
         if (remoteCode <= currentCode) {
             File stale = UpdateFileProvider.updateFile(context);
@@ -328,7 +410,13 @@ final class UpdateManager {
     }
 
     private static String fetchText(String rawUrl, boolean githubApi) throws Exception {
-        HttpURLConnection connection = openConnection(rawUrl, githubApi);
+        return fetchText(rawUrl, githubApi, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, false);
+    }
+
+    private static String fetchText(String rawUrl, boolean githubApi,
+            int connectTimeout, int readTimeout, boolean noCache) throws Exception {
+        HttpURLConnection connection = openConnection(
+                rawUrl, githubApi, connectTimeout, readTimeout, noCache);
         try (InputStream input = connection.getInputStream()) {
             byte[] bytes = readLimited(input, MAX_JSON_BYTES);
             return new String(bytes, StandardCharsets.UTF_8);
@@ -339,16 +427,27 @@ final class UpdateManager {
 
     private static HttpURLConnection openConnection(String rawUrl, boolean githubApi)
             throws Exception {
+        return openConnection(rawUrl, githubApi, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, false);
+    }
+
+    private static HttpURLConnection openConnection(String rawUrl, boolean githubApi,
+            int connectTimeout, int readTimeout, boolean noCache) throws Exception {
         URL current = new URL(rawUrl);
         for (int redirect = 0; redirect < 6; redirect += 1) {
             if (!"https".equalsIgnoreCase(current.getProtocol())) {
                 throw new IOException("Only HTTPS update URLs are allowed");
             }
             HttpURLConnection connection = (HttpURLConnection) current.openConnection();
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setConnectTimeout(connectTimeout);
+            connection.setReadTimeout(readTimeout);
             connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(!noCache);
             connection.setRequestProperty("User-Agent", "VirtualLocationLocal");
+            connection.setRequestProperty("Connection", "close");
+            if (noCache) {
+                connection.setRequestProperty("Cache-Control", "no-cache, no-store");
+                connection.setRequestProperty("Pragma", "no-cache");
+            }
             if (githubApi) {
                 connection.setRequestProperty("Accept", "application/vnd.github+json");
                 connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");

@@ -1,13 +1,13 @@
-# Virtual Location Local 2.6
+# Virtual Location Local 2.7
 
 面向 Android 的无 Root 虚拟定位与跨系统胶囊测试工具。工程按用户给定的包名和版本号构建，不依赖 Gradle、Google Play Services、广告、计费或第三方定位 SDK。
 
 - 包名：`com.hopefactory2021.fakegpslocation`
-- versionCode：`20261232`
-- versionName：`Local 2.6`
+- versionCode：`20261233`
+- versionName：`Local 2.7`
 - minSdk：23
 - targetSdk：35
-- 产物：[outputs/VirtualLocationLocal-2.6-refined.apk](outputs/VirtualLocationLocal-2.6-refined.apk)
+- 产物：[outputs/VirtualLocationLocal-2.7-refined.apk](outputs/VirtualLocationLocal-2.7-refined.apk)
 - GitHub：<https://github.com/Peregrine-bayu/virtual-location-local>
 
 ## 功能
@@ -36,6 +36,7 @@
 - 定位注入稳定性：OEM Provider 自动发现、瞬时失败重注册、最多 5 次退避重试和恢复记录
 - 诊断页展示当前胶囊策略、承载 Provider、配置通道、Shizuku 状态与选择原因
 - 内置 GitHub 更新键：读取最新 Release 的 `update.json`，下载 APK 并强制校验 SHA-256
+- 更新直连 `releases/latest/download/update.json` 并禁用缓存，API 仅作备用；诊断卡与设置页均有独立刷新键，进入诊断页超过 10 分钟自动刷新
 
 ## 构建
 
@@ -66,9 +67,9 @@ DEBUGGABLE=1 ./tools/build.sh
 ./tools/build.sh
 
 # 3. 提交版本并推送匹配的 Tag
-git tag v2.7.20261233
+git tag v2.8.20261234
 git push origin main
-git push origin v2.7.20261233
+git push origin v2.8.20261234
 ```
 
 `.github/workflows/release.yml` 会安装 Android 35 SDK、运行纯 Java 回归、使用仓库
@@ -131,8 +132,8 @@ node work/ui-test/ui-smoke.mjs
 - `tools/generate_icons.py`：从母版生成全部 Android/Web 图标与单色通知遮罩
 - `app/libs/shizuku/`：本地化的 Shizuku 13.1.5 官方 API/Provider 与 MIT 许可
 - `tools/build.sh`：无 Gradle 的可重复构建脚本
-- `work/ui-test/ui-smoke.mjs`：71 项 UI 交互回归（含设备快照、Shizuku/Root 双通道、
-  Provider 库存、更新键、品牌位、胶囊弹簧和 320 px 小屏）
+- `work/ui-test/ui-smoke.mjs`：72 项 UI 交互回归（含独立更新刷新键、设备快照、
+  Shizuku/Root 双通道、Provider 库存、品牌位、胶囊弹簧和 320 px 小屏）
 - `.github/workflows/release.yml`：Tag 驱动的签名构建与 GitHub Release 发布
 
 详细手机基线、旧版缺陷、翻新方案与 Android 运行时验收见

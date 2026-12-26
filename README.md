@@ -1,13 +1,13 @@
-# Virtual Location Local 2.8
+# Virtual Location Local 2.9
 
 面向 Android 的无 Root 虚拟定位与跨系统胶囊测试工具。工程按用户给定的包名和版本号构建，不依赖 Gradle、Google Play Services、广告、计费或第三方定位 SDK。
 
 - 包名：`com.hopefactory2021.fakegpslocation`
-- versionCode：`20261234`
-- versionName：`Local 2.8`
+- versionCode：`20261235`
+- versionName：`Local 2.9`
 - minSdk：23
 - targetSdk：35
-- 产物：[outputs/VirtualLocationLocal-2.8-refined.apk](outputs/VirtualLocationLocal-2.8-refined.apk)
+- 产物：[outputs/VirtualLocationLocal-2.9-refined.apk](outputs/VirtualLocationLocal-2.9-refined.apk)
 - GitHub：<https://github.com/Peregrine-bayu/virtual-location-local>
 
 ## 功能
@@ -28,8 +28,11 @@
 - 默认跟随系统语言，可切换 System / 中文 / English
 - 公里/英里、道路/卫星图层、深色模式、系统字号与安全区适配
 - 自有渐变蓝环形定位 Logo，覆盖自适应/圆形/单色图标、全密度 PNG、通知、Splash、
-  `android:logo`、应用顶栏和设置 About
-- Android 12+ 透明标志 Splash、旧系统渐变启动页、Web 首屏分层缓动与减少动态效果
+  `android:logo`、应用顶栏和设置 About；自适应图标拆分为全幅渐变背景和 46% 画布的
+  前景定位标，视觉占比与 Google Maps 2025 图标一致，不再顶满蓝色框
+- 开屏按本机 Google Maps 26.50 的 2025/2026 Splash 结构重做：浅色纯白、深色 `#131314`，
+  独立蓝色渐变定位标为 72dp 画布、约 66dp 可视高度，不再使用整屏品牌蓝或方形图标底；
+  Android 12+ 与旧系统同源，并衔接深色 WebView 首帧
 - 独立圆形地图工具、透明胶囊搜索/路线栏、高模糊 Sheet 与可拖拽关闭回弹
 - 底部 Liquid Glass 胶囊可拖动，使用速度拉伸、连续图标邻近、方向高光和惯性弹簧
 - 统一 Island Provider：Android 16+ 标准 Live Updates →顶部悬浮胶囊→常驻通知自动降级
@@ -73,9 +76,9 @@ DEBUGGABLE=1 ./tools/build.sh
 ./tools/build.sh
 
 # 3. 提交版本并推送匹配的 Tag
-git tag v2.8.20261234
+git tag v2.9.20261235
 git push origin main
-git push origin v2.8.20261234
+git push origin v2.9.20261235
 ```
 
 `.github/workflows/release.yml` 会安装 Android 35 SDK、运行纯 Java 回归、使用仓库

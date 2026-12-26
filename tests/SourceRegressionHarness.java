@@ -14,6 +14,12 @@ public final class SourceRegressionHarness {
         String manifest = read("app/src/main/AndroidManifest.xml");
         String tile = read("app/src/main/java/com/hopefactory2021/fakegpslocation/VirtualLocationTileService.java");
         String launch = read("app/src/main/java/com/hopefactory2021/fakegpslocation/TileLaunchActivity.java");
+        String splashStyle = read("app/src/main/res/values-v31/styles.xml");
+        String splashLayer = read("app/src/main/res/drawable/launch_background.xml");
+        String splashColors = read("app/src/main/res/values/colors.xml");
+        String splashNightColors = read("app/src/main/res/values-night/colors.xml");
+        String adaptiveIcon = read("app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml");
+        String iconGenerator = read("tools/generate_icons.py");
 
         String onResume = methodBody(main, "protected void onResume()");
         check(!onResume.contains("startSimulationService"),
@@ -35,6 +41,25 @@ public final class SourceRegressionHarness {
                 "second tile tap stops the active service without background FGS abuse");
         check(tile.contains("missingStartBlockers") && tile.contains("MainActivity.class"),
                 "tile checks prerequisites before opening setup");
+        check(splashStyle.contains("windowSplashScreenAnimatedIcon\">@drawable/launch_background")
+                        && !splashStyle.contains("windowSplashScreenIconBackgroundColor"),
+                "Android 12+ splash uses the compact layer without an icon badge");
+        check(splashLayer.contains("android:width=\"72dp\"")
+                        && splashLayer.contains("android:height=\"72dp\"")
+                        && splashLayer.contains("@color/splash_background"),
+                "splash mark matches Google Maps' 72dp product-logo footprint");
+        check(splashColors.contains("splash_background\">#FFFFFF")
+                        && splashNightColors.contains("splash_background\">#131314")
+                        && Paths.get("app/src/main/res/drawable-xxxhdpi/ic_splash_mark.png").toFile().isFile()
+                        && Paths.get("app/src/main/res/drawable-night-xxxhdpi/ic_splash_mark.png").toFile().isFile(),
+                "splash has white and night neutral surfaces with dedicated marks");
+        check(adaptiveIcon.contains("@drawable/ic_launcher_background")
+                        && adaptiveIcon.contains("@drawable/ic_launcher_foreground")
+                        && adaptiveIcon.contains("@drawable/ic_launcher_monochrome"),
+                "adaptive launcher icon separates full-bleed background and compact mark");
+        check(iconGenerator.contains("white_silhouette(432, 0.46)")
+                        && iconGenerator.contains("gradient_icon(size, 0.54, \"rounded\")"),
+                "launcher mark stays at Google Maps-like safe-zone proportions");
 
         System.out.println("SourceRegressionHarness: " + checks + " checks passed");
     }

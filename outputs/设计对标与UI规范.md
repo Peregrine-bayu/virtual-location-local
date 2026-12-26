@@ -133,8 +133,9 @@
 - 品牌 Logo 使用用户确认的渐变蓝底与白色环形定位符号；Android adaptive/round/
   monochrome、全密度 PNG、通知、Splash、`android:logo`、Web 顶栏与设置 About 全部由
   `branding/logo-master.png` 同源生成，单色层再提取白色透明遮罩，不再保留旧定位针图标。
-- Android 12+ Splash 使用透明白色环形标志与品牌色系统圆形底，旧 Android 使用渐变
-  `launch_background`；WebView 首帧以 430–560 ms 分层淡入/位移/轻弹性收束，让启动从
+- 开屏按 Google Maps 26.50 的 2025/2026 资源结构：浅色纯白、夜间 `#131314`，
+  `launch_background` layer-list 中央只放 72dp 独立蓝色渐变定位标，不铺整屏品牌蓝，
+  也不再使用方形图标底；WebView 首帧以 430–560 ms 分层淡入/位移/轻弹性收束，让启动从
   系统 Splash 连续过渡到地图界面，而不是整张界面突然出现。
 
 ## 3. 本地化与系统适配
@@ -214,6 +215,24 @@
 - 平台“强行停止”与普通划掉最近任务是不同语义：前者受 Android 安全模型限制会禁用磁贴，
   后者必须保持可用。
 
+## 3.4 Google Maps 式开屏
+
+- 实测基准来自手机上的 Google Maps 26.50（targetSdk 37）：2025 Splash 使用独立产品
+  标志而不是应用方形图标，浅色背景纯白，夜间背景 `#131314`，产品标志资源画布 72dp，
+  实际图形约 52 × 66dp。
+- 本应用保持同一留白与视觉重量：母版定位轮廓转为独立蓝色渐变标，实际图形约 54 × 66dp，
+  不再使用方形底、系统图标底颜色或整屏品牌蓝。
+- Android 12+ 的 `windowSplashScreenAnimatedIcon` 与旧系统 `windowBackground` 共用同一
+  layer-list，避免新旧系统出现两套 Logo 大小；浅色标从深蓝过渡到亮蓝，夜间标提高明度，
+  保证在 `#131314` 上清晰且不刺眼。
+- MainActivity 的深色初始 WebView 底色与夜间开屏一致，消除开屏结束时的白闪/黑闪；
+  系统栏图标随浅色与夜间主题分别切换。
+- App 主图标采用同一 Google Maps 2025 adaptive 逻辑：渐变蓝作为全幅背景层，白色定位标只放中央
+  透明 foreground；标本身占 108dp 画布约 37% × 46%，在 72dp 可见安全区内约 54% × 69%，
+  与 Google Maps 可见占比接近，不能再次让白标顶到圆角/圆形边缘。
+- 旧系统方形 PNG 的标高约 54%，圆形 PNG 约 60%；monochrome 与 adaptive foreground
+  使用同一 46% 尺寸，通知小图标仍保持 82% 以保证状态栏清晰度。
+
 ## 4. 页面规范
 
 ### Map
@@ -262,6 +281,7 @@
   缺失运行条件时打开应用必须弹出配置 Sheet；`onResume` 不得启动服务。
 - 磁贴在应用进程被回收后必须从持久化位置启动同一坐标，第二次点按必须停止服务并移除
   gps/fused/network mock override。
-- Splash 透明标志、旧系统启动背景、Web 首屏分层缓动和 `prefers-reduced-motion`
+- Splash 必须使用 72dp 独立产品标志、浅色纯白与夜间 `#131314`，不得回退到整屏蓝底、
+  方形图标底或超大 Logo；旧系统启动背景、Web 首屏分层缓动和 `prefers-reduced-motion`
   均通过资源/视觉检查；Root 与 Shizuku 通道按可用性择优展示并可独立触发。
 - 设备快照的字段必须能在诊断页与复制/分享报告中一致出现；无个人内容与设备标识字段。

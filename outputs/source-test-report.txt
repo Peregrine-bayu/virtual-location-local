@@ -7,4 +7,9 @@ PASS tile routes Android 11+ starts through the transparent foreground bridge
 PASS transparent bridge starts the last fixed point from a TOP activity
 PASS second tile tap stops the active service without background FGS abuse
 PASS tile checks prerequisites before opening setup
-SourceRegressionHarness: 9 checks passed
+PASS Android 12+ splash uses the compact layer without an icon badge
+PASS splash mark matches Google Maps' 72dp product-logo footprint
+PASS splash has white and night neutral surfaces with dedicated marks
+PASS adaptive launcher icon separates full-bleed background and compact mark
+PASS launcher mark stays at Google Maps-like safe-zone proportions
+SourceRegressionHarness: 14 checks passed

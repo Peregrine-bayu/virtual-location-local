@@ -87,7 +87,7 @@ public final class MainActivity extends Activity {
         ShizukuController.attach(() -> mainHandler.post(this::notifyNativeState));
         webView = createWebView();
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.rgb(242, 245, 244));
+        root.setBackgroundColor(launchSurfaceColor());
         root.addView(webView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
@@ -243,7 +243,7 @@ public final class MainActivity extends Activity {
 
     private WebView createWebView() {
         WebView view = new WebView(this);
-        view.setBackgroundColor(Color.rgb(242, 245, 244));
+        view.setBackgroundColor(launchSurfaceColor());
         view.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -308,6 +308,12 @@ public final class MainActivity extends Activity {
             }
         });
         return view;
+    }
+
+    private int launchSurfaceColor() {
+        boolean dark = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        return dark ? Color.rgb(19, 19, 20) : Color.rgb(242, 245, 244);
     }
 
     private void rootRequestInsets(WebView target) {

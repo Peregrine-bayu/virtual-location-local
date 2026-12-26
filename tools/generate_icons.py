@@ -96,7 +96,10 @@ def main() -> None:
     white_silhouette(432, 0.68).save(
         drawable / "ic_launcher_monochrome.png", optimize=True
     )
-    full_icon(288, masked=False).save(
+    white_silhouette(432, 0.62).save(
+        drawable / "ic_splash_mark.png", optimize=True
+    )
+    full_icon(288, masked=True).save(
         drawable / "ic_launcher_brand.png", optimize=True
     )
     white_silhouette(96, 0.82).save(drawable / "ic_notification.png", optimize=True)

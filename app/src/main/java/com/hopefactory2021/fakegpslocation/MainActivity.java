@@ -425,7 +425,14 @@ public final class MainActivity extends Activity {
             env.put("island", island);
             env.put("liveCapsule", island.optBoolean("systemAllowed", false));
             env.put("shizuku", ShizukuController.status(this));
-            env.put("privilege", CapabilityManager.privilegeState(this));
+            JSONObject privilege = CapabilityManager.privilegeState(this);
+            JSONObject root = RootSetup.status(this);
+            java.util.Iterator<String> rootKeys = root.keys();
+            while (rootKeys.hasNext()) {
+                String key = rootKeys.next();
+                privilege.put(key, root.get(key));
+            }
+            env.put("privilege", privilege);
             env.put("serviceRunning", SimulationService.isSimulationServiceRunning(this));
             env.put("manufacturer", Build.MANUFACTURER);
             env.put("model", Build.MODEL);
@@ -1075,6 +1082,13 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public String prepareWithShizuku() {
             return ShizukuController.requestPrepare(
+                    MainActivity.this,
+                    () -> mainHandler.post(MainActivity.this::notifyNativeState)).toString();
+        }
+
+        @JavascriptInterface
+        public String prepareWithRoot() {
+            return RootSetup.prepare(
                     MainActivity.this,
                     () -> mainHandler.post(MainActivity.this::notifyNativeState)).toString();
         }

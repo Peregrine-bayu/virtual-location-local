@@ -162,6 +162,17 @@
       elevatedDeviceOwner: 'Device Owner 设备管理',
       elevatedProfileOwner: 'Profile Owner 工作资料',
       dhizukuDetected: '检测到 Dhizuku',
+      deviceOwnerLabel: '设备管理',
+      ownerDetected: 'Device Owner 已激活',
+      ownerNone: '未启用',
+      rootConfigure: '用 Root 配置',
+      rootReady: '检测到 {manager}，可一键授予权限与模拟位置',
+      rootDetected: '{manager}',
+      rootGranted: '{manager} · 已配置',
+      rootNotDetected: '未检测到 Root',
+      rootConfiguring: 'Root 正在配置权限…',
+      rootComplete: 'Root 配置完成',
+      rootDenied: 'Root 授权被拒绝',
       elevatedNormal: '普通应用 + 用户授权',
       elevatedShizukuReady: 'Shizuku 可一键配置',
       elevatedShizukuMissing: 'Shizuku 未安装',
@@ -390,6 +401,17 @@
       elevatedDeviceOwner: 'Device Owner management',
       elevatedProfileOwner: 'Profile Owner work profile',
       dhizukuDetected: 'Dhizuku detected',
+      deviceOwnerLabel: 'Device management',
+      ownerDetected: 'Device Owner active',
+      ownerNone: 'Not enabled',
+      rootConfigure: 'Configure with Root',
+      rootReady: '{manager} detected; grant permissions and mock location in one step',
+      rootDetected: '{manager}',
+      rootGranted: '{manager} · configured',
+      rootNotDetected: 'No root detected',
+      rootConfiguring: 'Root is applying permissions…',
+      rootComplete: 'Root setup complete',
+      rootDenied: 'Root authorization was denied',
       elevatedNormal: 'Normal app + user grants',
       elevatedShizukuReady: 'Shizuku setup available',
       elevatedShizukuMissing: 'Shizuku not installed',
@@ -1447,6 +1469,7 @@
 
   function elevatedSetupState(env) {
     const shizuku = env.shizuku || {};
+    const privilege = env.privilege || {};
     if (env.fineLocation && env.mockLocation) {
       return {
         status: 'ok',
@@ -1469,6 +1492,15 @@
         detail: t('shizukuReady'),
         action: 'shizuku_setup',
         actionLabel: t('shizukuConfigure')
+      };
+    }
+    if (privilege.rootAvailable) {
+      const manager = privilege.rootManager || 'Root';
+      return {
+        status: 'warn',
+        detail: t('rootReady', { manager }),
+        action: 'root_setup',
+        actionLabel: t('rootConfigure')
       };
     }
     if (shizuku.running) {
@@ -1779,13 +1811,25 @@
         : shizuku.running ? t('shizukuPermission')
           : shizuku.installed ? t('shizukuStart') : t('shizukuMissing');
     setText('capabilityShizuku', shizukuText);
+    setText('capabilityDeviceOwner',
+      privilege.deviceOwner ? t('ownerDetected')
+        : privilege.profileOwner ? t('elevatedProfileOwner')
+          : privilege.dhizukuInstalled ? t('dhizukuDetected') : t('ownerNone'));
+    const rootManager = privilege.rootManager || 'Root';
+    setText('capabilityRoot',
+      privilege.rootGranted ? t('rootGranted', { manager: rootManager })
+        : privilege.rootAvailable ? t('rootDetected', { manager: rootManager })
+          : t('rootNotDetected'));
     const shizukuResult = shizuku.lastAction
       ? (shizuku.lastOk ? t('shizukuSetupComplete') : shizuku.lastMessage || shizuku.lastAction)
       : '';
     const reason = islandReasonLabel(island.reason || '');
     const dhizuku = privilege.dhizukuInstalled ? t('dhizukuDetected') : '';
+    const rootResult = privilege.lastAction && privilege.lastAction.indexOf('root_') === 0
+      ? (privilege.lastOk ? t('rootComplete') : privilege.lastMessage || privilege.lastAction)
+      : '';
     setText('capabilityReason',
-      [reason, shizukuResult, dhizuku].filter(Boolean).join(' · ') || t('none'));
+      [reason, shizukuResult, rootResult, dhizuku].filter(Boolean).join(' · ') || t('none'));
 
     setText('deviceModel', [env.manufacturer, env.model].filter(Boolean).join(' ') || t('deviceUnknown'));
     setText('deviceAndroid', (env.androidRelease || '-') + ' / API ' + (env.sdkInt || '-'));
@@ -1945,6 +1989,10 @@
       runShizukuSetup();
       return;
     }
+    if (action === 'root_setup') {
+      runRootSetup();
+      return;
+    }
     if (bridge) {
       bridge.openSetting(action);
     }
@@ -1975,6 +2023,22 @@
     }
     setTimeout(() => refreshState(false), 800);
     setTimeout(() => refreshState(false), 1800);
+  }
+
+  function runRootSetup() {
+    if (!bridge || typeof bridge.prepareWithRoot !== 'function') {
+      return;
+    }
+    const result = parseJson(bridge.prepareWithRoot(), {});
+    if (!result.accepted) {
+      showToast(result.code === 'root_not_detected'
+        ? t('rootNotDetected') : result.detail || errorText(result.code));
+      return;
+    }
+    showToast(result.code === 'root_requested'
+      ? t('rootConfiguring') : result.detail || t('settingsSaved'));
+    setTimeout(() => refreshState(false), 900);
+    setTimeout(() => refreshState(false), 1900);
   }
 
   function startFixedAction() {
@@ -3110,7 +3174,9 @@
     bindEvents();
     decorateIcons();
     refreshState(true);
+    document.body.classList.add('app-launch');
     setTab('map');
+    setTimeout(() => document.body.classList.remove('app-launch'), 900);
     setInterval(() => {
       if (!document.hidden) {
         refreshState(false);

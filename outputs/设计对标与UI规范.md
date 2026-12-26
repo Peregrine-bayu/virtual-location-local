@@ -133,6 +133,9 @@
 - 品牌 Logo 使用用户确认的渐变蓝底与白色环形定位符号；Android adaptive/round/
   monochrome、全密度 PNG、通知、Splash、`android:logo`、Web 顶栏与设置 About 全部由
   `branding/logo-master.png` 同源生成，单色层再提取白色透明遮罩，不再保留旧定位针图标。
+- Android 12+ Splash 使用透明白色环形标志与品牌色系统圆形底，旧 Android 使用渐变
+  `launch_background`；WebView 首帧以 430–560 ms 分层淡入/位移/轻弹性收束，让启动从
+  系统 Splash 连续过渡到地图界面，而不是整张界面突然出现。
 
 ## 3. 本地化与系统适配
 
@@ -166,6 +169,9 @@
   定位开关、电池白名单），不接受 WebView 传入任意命令。
 - Shizuku 未安装或未运行时只引导用户安装/启动，不尝试系统签名、SystemUI 注入或漏洞提权；
   应用明确无法绕过 `Location.isMock()`。
+- 权限层内置三档：普通用户授权；Shizuku UID 2000 与 Device Owner/Profile Owner/Dhizuku
+  中等通道；Magisk / KernelSU / APatch / `su` 的 Root 通道。所有自动配置只执行固定白名单，
+  不接收外部任意命令；没有 Root 时不会触发 `su` 提示。
 - 已检查实体 HONOR Android 17 的 framework 与 SystemUI 17.0.0.1：
   系统包含标准 promoted ongoing 管线以及 `smart_island_capsule_data` 原生处理路径。
 
@@ -227,3 +233,5 @@
 - 顶部悬浮胶囊展开前后无文字/状态球重叠，停止后 Window 与 Service 必须同时清理。
 - 更新按钮状态机必须通过检查、下载、待安装三段 UI 回归；下载文件未经 SHA-256
   验证不得交给安装器。
+- Splash 透明标志、旧系统启动背景、Web 首屏分层缓动和 `prefers-reduced-motion`
+  均通过资源/视觉检查；Root 与 Shizuku 通道按可用性择优展示并可独立触发。

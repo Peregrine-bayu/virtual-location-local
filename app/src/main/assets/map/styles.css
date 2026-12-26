@@ -1906,6 +1906,81 @@ body[data-tab="route"] .toast {
   }
 }
 
+/* Warm application launch: each layer settles from the splash identity instead
+   of appearing as an abrupt full-screen paste. Individual transform properties
+   preserve centered desktop containers. */
+body.app-launch .topbar {
+  animation: launch-top 460ms cubic-bezier(0.20, 0.86, 0.26, 1) both;
+}
+
+body.app-launch .search-trigger,
+body.app-launch .route-toolbar {
+  animation: launch-search 480ms 35ms cubic-bezier(0.20, 0.86, 0.26, 1) both;
+}
+
+body.app-launch .map-tools button {
+  animation: launch-tool 430ms cubic-bezier(0.18, 1.08, 0.30, 1) both;
+}
+
+body.app-launch .map-tools button:nth-child(2) { animation-delay: 25ms; }
+body.app-launch .map-tools button:nth-child(3) { animation-delay: 50ms; }
+body.app-launch .map-tools button:nth-child(4) { animation-delay: 75ms; }
+
+body.app-launch .bottom-panel {
+  animation: launch-panel 540ms 55ms cubic-bezier(0.20, 0.92, 0.24, 1) both;
+}
+
+body.app-launch .bottom-nav {
+  animation: launch-nav 560ms 85ms cubic-bezier(0.18, 1.06, 0.28, 1) both;
+}
+
+body.app-launch .map-top-scrim {
+  animation: launch-fade 420ms ease-out both;
+}
+
+@keyframes launch-top {
+  from { opacity: 0; translate: 0 -8px; scale: 0.985; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+
+@keyframes launch-search {
+  from { opacity: 0; translate: 0 -7px; scale: 0.99; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+
+@keyframes launch-tool {
+  from { opacity: 0; translate: 8px 0; scale: 0.92; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+
+@keyframes launch-panel {
+  from { opacity: 0; translate: 0 18px; scale: 0.986; }
+  72% { opacity: 1; translate: 0 -2px; scale: 1.002; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+
+@keyframes launch-nav {
+  from { opacity: 0; translate: 0 12px; scale: 0.97; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+
+@keyframes launch-fade {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.app-launch .topbar,
+  body.app-launch .search-trigger,
+  body.app-launch .route-toolbar,
+  body.app-launch .map-tools button,
+  body.app-launch .bottom-panel,
+  body.app-launch .bottom-nav,
+  body.app-launch .map-top-scrim {
+    animation: none !important;
+  }
+}
+
 /* Cross-industry refinement: Apple navigation and map controls, Uber clarity,
    Airbnb warmth, Stripe/Shopify grouped information density. */
 .topbar {

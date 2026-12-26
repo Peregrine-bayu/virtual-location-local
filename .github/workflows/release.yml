@@ -55,7 +55,7 @@ jobs:
       - name: Run pure-Java regression tests
         shell: bash
         run: |
-          mkdir -p work/test-classes work/test-capability-classes
+          mkdir -p work/test-classes work/test-capability-classes work/test-source-classes
           javac --release 8 -Xlint:-options \
             -cp "$ANDROID_SDK_ROOT/platforms/android-35/android.jar" \
             -d work/test-classes \
@@ -72,6 +72,10 @@ jobs:
             tests/CapabilityHarness.java
           java -cp "work/test-capability-classes:tests/libs/json-20240303.jar:$ANDROID_SDK_ROOT/platforms/android-35/android.jar" \
             com.hopefactory2021.fakegpslocation.CapabilityHarness
+          javac --release 8 -Xlint:-options \
+            -d work/test-source-classes \
+            tests/SourceRegressionHarness.java
+          java -cp work/test-source-classes SourceRegressionHarness
 
       - name: Restore update signing key
         shell: bash

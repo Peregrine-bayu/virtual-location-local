@@ -1,13 +1,13 @@
-# Virtual Location Local 2.7
+# Virtual Location Local 2.8
 
 面向 Android 的无 Root 虚拟定位与跨系统胶囊测试工具。工程按用户给定的包名和版本号构建，不依赖 Gradle、Google Play Services、广告、计费或第三方定位 SDK。
 
 - 包名：`com.hopefactory2021.fakegpslocation`
-- versionCode：`20261233`
-- versionName：`Local 2.7`
+- versionCode：`20261234`
+- versionName：`Local 2.8`
 - minSdk：23
 - targetSdk：35
-- 产物：[outputs/VirtualLocationLocal-2.7-refined.apk](outputs/VirtualLocationLocal-2.7-refined.apk)
+- 产物：[outputs/VirtualLocationLocal-2.8-refined.apk](outputs/VirtualLocationLocal-2.8-refined.apk)
 - GitHub：<https://github.com/Peregrine-bayu/virtual-location-local>
 
 ## 功能
@@ -17,6 +17,12 @@
 - 收藏、最近位置、路线保存和本地 JSON 导出
 - 固定位置、直线/道路路线、循环路线、速度控制
 - 持续前台服务、provider 注入校验、进程被杀后的粘性恢复
+- 打开应用不再自动启动定位；被系统中断时显示 Paused，必须由用户点击开始
+- Android 7.0+ Quick Settings 磁贴：Android 13+ 设置页一键请求添加，旧版在快捷设置
+  编辑页手动添加；磁贴直接使用上次选定位置，点按启动、再点停止，正常退出任务或划掉
+  最近任务后仍可直达
+- Android 11+ 磁贴启动使用无界面透明桥接 Activity 获得短暂 TOP 状态，再启动 location
+  前台服务；符合 Android 14/15/16/17 的 while-in-use FGS 限制
 - 米制悬浮摇杆，支持拖动、关闭和步行/跑步/驾车速度档位
 - 权限、模拟位置应用、定位开关、电池限制、悬浮窗和引擎状态诊断
 - 默认跟随系统语言，可切换 System / 中文 / English
@@ -108,6 +114,13 @@ javac --release 8 -Xlint:-options \
 java -cp work/test-capability-classes:tests/libs/json-20240303.jar:/home/spectre/.android-sdk-dshlink/platforms/android-35/android.jar \
   com.hopefactory2021.fakegpslocation.CapabilityHarness
 
+# 启动边界、快捷磁贴与 Manifest 回归
+mkdir -p work/test-source-classes
+javac --release 8 -Xlint:-options \
+  -d work/test-source-classes \
+  tests/SourceRegressionHarness.java
+java -cp work/test-source-classes SourceRegressionHarness
+
 # 无头 Chromium UI 回归（需先在 work/ui-test 安装 playwright-core）
 node --check app/src/main/assets/map/app.js
 node work/ui-test/ui-smoke.mjs
@@ -116,6 +129,9 @@ node work/ui-test/ui-smoke.mjs
 ## 目录
 
 - `app/src/main/java/.../SimulationService.java`：统一模拟引擎
+- `app/src/main/java/.../VirtualLocationTileService.java`：Quick Settings 磁贴与状态同步
+- `app/src/main/java/.../TileLaunchActivity.java`：Android 11+ FGS 合规的无界面 TOP 桥
+- `app/src/main/java/.../QuickTileState.java`：磁贴添加结果与本地状态
 - `app/src/main/java/.../JoystickOverlay.java`：悬浮摇杆
 - `app/src/main/java/.../IslandOverlay.java`：跨机型顶部悬浮胶囊
 - `app/src/main/java/.../CapabilityManager.java`：统一 Island Provider 解析
@@ -132,8 +148,9 @@ node work/ui-test/ui-smoke.mjs
 - `tools/generate_icons.py`：从母版生成全部 Android/Web 图标与单色通知遮罩
 - `app/libs/shizuku/`：本地化的 Shizuku 13.1.5 官方 API/Provider 与 MIT 许可
 - `tools/build.sh`：无 Gradle 的可重复构建脚本
-- `work/ui-test/ui-smoke.mjs`：72 项 UI 交互回归（含独立更新刷新键、设备快照、
-  Shizuku/Root 双通道、Provider 库存、品牌位、胶囊弹簧和 320 px 小屏）
+- `work/ui-test/ui-smoke.mjs`：76 项 UI 交互回归（含 Quick Settings 添加链、缺失条件
+  自动弹出配置 Sheet、独立更新刷新键、设备快照、Shizuku/Root 双通道、Provider 库存、
+  品牌位、胶囊弹簧和 320 px 小屏）
 - `.github/workflows/release.yml`：Tag 驱动的签名构建与 GitHub Release 发布
 
 详细手机基线、旧版缺陷、翻新方案与 Android 运行时验收见

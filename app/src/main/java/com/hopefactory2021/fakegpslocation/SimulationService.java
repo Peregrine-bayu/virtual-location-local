@@ -63,6 +63,7 @@ public final class SimulationService extends Service {
 
     private static final Object STATE_LOCK = new Object();
     private static volatile boolean processAlive;
+    private static volatile SimulationService activeInstance;
     private static volatile JSONObject runtimeState;
     private static final AtomicLong STATE_VERSION = new AtomicLong();
 
@@ -94,6 +95,7 @@ public final class SimulationService extends Service {
     private boolean liveUpdateFailureLogged;
     private int consecutiveInjectionFailures;
     private int recoveryCount;
+    private String lastTileRefreshSignature = "";
 
     private final Runnable normalTick = new Runnable() {
         @Override
@@ -203,6 +205,15 @@ public final class SimulationService extends Service {
         return processAlive;
     }
 
+    static boolean requestStopFromTile() {
+        SimulationService service = activeInstance;
+        if (service == null || service.mainHandler == null) {
+            return false;
+        }
+        service.mainHandler.post(service::stopSimulation);
+        return true;
+    }
+
     static JSONObject getState(Context context) {
         JSONObject live = runtimeState;
         JSONObject out;
@@ -234,6 +245,7 @@ public final class SimulationService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        activeInstance = this;
         processAlive = true;
         mainHandler = new Handler(Looper.getMainLooper());
         engineThread = new HandlerThread("virtual-location-engine");
@@ -252,18 +264,18 @@ public final class SimulationService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         boolean stopAction = ACTION_STOP.equals(action);
-        try {
-            ensureForeground(stopAction
-                    ? loc("正在停止", "Stopping")
-                    : loc("正在启动", "Starting"));
-        } catch (RuntimeException error) {
-            failStart("foreground_start_failed");
-            return START_NOT_STICKY;
-        }
-        notificationCreated = true;
-
         if (stopAction) {
             stopSimulation();
+            return START_NOT_STICKY;
+        }
+        try {
+            if (!notificationCreated || !running) {
+                ensureForeground(loc("正在启动", "Starting"));
+                notificationCreated = true;
+            }
+        } catch (RuntimeException error) {
+            Log.e(TAG, "Unable to start foreground notification", error);
+            failStart("foreground_start_failed");
             return START_NOT_STICKY;
         }
 
@@ -341,6 +353,9 @@ public final class SimulationService extends Service {
         }
         publishRuntime(true);
         persistState();
+        if (activeInstance == this) {
+            activeInstance = null;
+        }
         processAlive = false;
         if (engineThread != null) {
             engineThread.quitSafely();
@@ -819,23 +834,48 @@ public final class SimulationService extends Service {
     }
 
     private String missingPrerequisite() {
-        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            return "permission_location";
+        return firstStartBlocker(this);
+    }
+
+    static JSONArray missingStartBlockers(Context context) {
+        JSONArray blockers = new JSONArray();
+        if (context == null) {
+            return blockers;
         }
-        if (!mockLocationAllowed(this)) {
-            return "permission_mock_location";
+        boolean fine = context.checkSelfPermission(
+                android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!fine) {
+            blockers.put("permission_location");
         }
+        if (!mockLocationAllowed(context)) {
+            blockers.put("permission_mock_location");
+        }
+        LocationManager manager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
+        boolean enabled;
         try {
-            boolean enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                    ? locationManager.isLocationEnabled()
-                    : locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
-                    || locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
-            if (!enabled) {
-                return "location_switch_off";
-            }
+            enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? manager != null && manager.isLocationEnabled()
+                    : manager != null
+                    && (manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+                    || manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER));
         } catch (Throwable ignored) {
+            enabled = false;
         }
-        return null;
+        if (!enabled) {
+            blockers.put("location_switch_off");
+        }
+        return blockers;
+    }
+
+    static String firstStartBlocker(Context context) {
+        JSONArray blockers = missingStartBlockers(context);
+        return blockers.length() == 0 ? null : blockers.optString(0, null);
+    }
+
+    static void requestTileRefresh(Context context) {
+        if (context != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            QuickTileBridge.requestListening(context);
+        }
     }
 
     static boolean mockLocationAllowed(Context context) {
@@ -1297,9 +1337,25 @@ public final class SimulationService extends Service {
         runtimeState = snapshot;
         STATE_VERSION.incrementAndGet();
         refreshIslandOverlay(snapshot);
+        refreshTileIfStateChanged(snapshot);
         if (saveSnapshot) {
             persistState();
         }
+    }
+
+    private void refreshTileIfStateChanged(JSONObject snapshot) {
+        String signature = (snapshot.optBoolean("running", false) ? "1" : "0")
+                + "|" + snapshot.optString("status", "")
+                + "|" + snapshot.optString("mode", "")
+                + "|" + snapshot.optString("lastError", "")
+                + "|" + snapshot.optString("label", "")
+                + "|" + snapshot.optDouble("lat", 0.0)
+                + "|" + snapshot.optDouble("lon", 0.0);
+        if (signature.equals(lastTileRefreshSignature)) {
+            return;
+        }
+        lastTileRefreshSignature = signature;
+        requestTileRefresh(this);
     }
 
     private void refreshIslandOverlay(JSONObject snapshot) {

@@ -7,4 +7,7 @@ PASS explicit system on older Android falls back
 PASS notification-only preference
 PASS missing notification permission
 PASS system permission missing on API 36
-CapabilityHarness: 9 checks passed
+PASS tile uses the latest selected place
+PASS tile falls back to the last simulation point
+PASS tile rejects missing coordinates
+CapabilityHarness: 12 checks passed

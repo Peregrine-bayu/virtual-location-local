@@ -2256,6 +2256,34 @@ body.app-launch .map-top-scrim {
   }
 }
 
+/* Control Center quick-settings tile */
+.quick-tile-add-button {
+  flex: 0 0 auto;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.quick-tile-add-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.quick-tile-add-button.added {
+  border-color: rgba(52, 199, 89, 0.30);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+@media (max-width: 350px) {
+  .quick-tile-row .quick-tile-add-button {
+    width: 100%;
+  }
+}
+
 @media (prefers-color-scheme: dark) {
   .bottom-nav {
     border-color: rgba(255, 255, 255, 0.12);

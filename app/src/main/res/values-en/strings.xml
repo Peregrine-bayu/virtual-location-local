@@ -5,4 +5,5 @@
     <string name="notification_channel_description">Shows live virtual location and route progress</string>
     <string name="notification_title">Virtual Location</string>
     <string name="notification_stop">Stop</string>
+    <string name="quick_tile_label">Virtual Location</string>
 </resources>

@@ -196,6 +196,24 @@
 - Release 工作流与本地构建共用 `app/version.env` 和同一发布密钥，避免 CI 签名证书变化
   导致用户无法覆盖升级。
 
+## 3.3 快捷设置磁贴与用户控制
+
+- 设置页首屏在语言项之后提供独立的 Quick Settings 行，右侧为 36 px 高胶囊按钮；
+  英文使用 Android 平台标准术语 `Quick Settings`，中文使用“下拉快捷设置磁贴”。
+- 未添加时按钮为系统蓝描边 + Circle Plus 图标；添加成功后切换为绿色 Soft Fill + Check 状态
+  文案，不弹新页面、不遮挡其他设置项，320 px 宽度下按钮独占一行。
+- Android 13+ 通过系统官方 `StatusBarManager.requestAddTileService()` 请求添加；系统回调
+  `tile_added` / `tile_already_added` / `tile_add_failed` 映射为本地化反馈；旧系统保持
+  手动编辑指引，不伪装成“已自动添加”。
+- 磁贴本身使用与通知一致的品牌单色遮罩、`Virtual Location` 标签、active/inactive 双态，
+  API 29+ 显示短副标题 `Running` / `Tap to start` / `Setup needed`；完整位置名放入
+  contentDescription，避免双列快捷设置卡出现文字截断。
+- 点按成功的正常路径不出现 MainActivity；Android 11+ 只用零动画透明 Activity 建立短暂 TOP
+  状态来满足新版系统 while-in-use FGS 规则，随后立即退出，视觉上保持“下拉点按即生效”。
+- 打开应用绝不自动启动定位；中断状态使用 Paused 而不是暗示会自动恢复的 Waiting to resume。
+- 平台“强行停止”与普通划掉最近任务是不同语义：前者受 Android 安全模型限制会禁用磁贴，
+  后者必须保持可用。
+
 ## 4. 页面规范
 
 ### Map
@@ -240,6 +258,10 @@
 - 顶部悬浮胶囊展开前后无文字/状态球重叠，停止后 Window 与 Service 必须同时清理。
 - 更新按钮状态机必须通过检查、下载、待安装三段 UI 回归；下载文件未经 SHA-256
   验证不得交给安装器。
+- 设置页必须展示可访问的 Quick Settings 添加按钮并覆盖 `tile_added` 回调状态；
+  缺失运行条件时打开应用必须弹出配置 Sheet；`onResume` 不得启动服务。
+- 磁贴在应用进程被回收后必须从持久化位置启动同一坐标，第二次点按必须停止服务并移除
+  gps/fused/network mock override。
 - Splash 透明标志、旧系统启动背景、Web 首屏分层缓动和 `prefers-reduced-motion`
   均通过资源/视觉检查；Root 与 Shizuku 通道按可用性择优展示并可独立触发。
 - 设备快照的字段必须能在诊断页与复制/分享报告中一致出现；无个人内容与设备标识字段。

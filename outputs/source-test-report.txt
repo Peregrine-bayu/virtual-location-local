@@ -1,0 +1,10 @@
+PASS onResume does not start the simulation service
+PASS legacy auto-resume path is removed
+PASS manifest exposes the quick-settings tile service
+PASS tile service is protected by the platform tile permission
+PASS tile is declared as an active toggle
+PASS tile routes Android 11+ starts through the transparent foreground bridge
+PASS transparent bridge starts the last fixed point from a TOP activity
+PASS second tile tap stops the active service without background FGS abuse
+PASS tile checks prerequisites before opening setup
+SourceRegressionHarness: 9 checks passed

@@ -82,6 +82,15 @@
       islandSystem: '系统',
       islandOverlay: '悬浮',
       islandNotification: '通知',
+      quickTile: '下拉快捷设置磁贴',
+      quickTileHint: '下拉即可启动或停止上次位置，无需打开应用',
+      addQuickTile: '添加到快捷设置',
+      quickTileAddedLabel: '已加入快捷设置',
+      quickTileAddRequested: '正在请求添加快捷设置磁贴…',
+      quickTileAdded: '已添加到快捷设置',
+      quickTileAlreadyAdded: '已在快捷设置中',
+      quickTileManual: '请下拉快捷设置，编辑并添加 Virtual Location',
+      quickTileAddFailed: '未能自动添加，请下拉快捷设置手动添加',
       exportData: '分享本地数据',
       clearRecents: '清除历史',
       setupRequired: '需要配置',
@@ -97,7 +106,7 @@
       running: '定位运行中',
       routeRunning: '路线运行中',
       needsSetup: '需要配置',
-      interrupted: '等待恢复',
+      interrupted: '已暂停',
       startFailed: '启动失败',
       ready: '可以启动',
       readyDetail: '核心运行条件已就绪',
@@ -331,6 +340,15 @@
       islandSystem: 'System',
       islandOverlay: 'Float',
       islandNotification: 'Alert',
+      quickTile: 'Quick Settings tile',
+      quickTileHint: 'Start or stop the last location without opening the app',
+      addQuickTile: 'Add to Quick Settings',
+      quickTileAddedLabel: 'In Quick Settings',
+      quickTileAddRequested: 'Adding Virtual Location to Quick Settings…',
+      quickTileAdded: 'Added to Quick Settings',
+      quickTileAlreadyAdded: 'Already in Quick Settings',
+      quickTileManual: 'Open Quick Settings, edit tiles, and add Virtual Location',
+      quickTileAddFailed: 'Could not add automatically; add Virtual Location in Quick Settings',
       exportData: 'Share local data',
       clearRecents: 'Clear history',
       setupRequired: 'Setup required',
@@ -346,7 +364,7 @@
       running: 'Location active',
       routeRunning: 'Route active',
       needsSetup: 'Setup needed',
-      interrupted: 'Waiting to resume',
+      interrupted: 'Paused',
       startFailed: 'Start failed',
       ready: 'Ready to start',
       readyDetail: 'Core requirements are ready',
@@ -1011,6 +1029,23 @@
     ui.selected = updated;
     saveSelectedToNative(updated);
     renderLocationPanel();
+  }
+
+  function onTileRequestResult(code) {
+    const labels = {
+      tile_added: 'quickTileAdded',
+      tile_already_added: 'quickTileAlreadyAdded',
+      tile_add_failed: 'quickTileAddFailed'
+    };
+    if (ui.state && ui.state.environment) {
+      const quickTile = ui.state.environment.quickTile || {};
+      quickTile.lastCode = code;
+      quickTile.added = code === 'tile_added' || code === 'tile_already_added';
+      ui.state.environment.quickTile = quickTile;
+      renderSettingsControls();
+    }
+    showToast(t(labels[code] || 'quickTileAddFailed'));
+    setTimeout(() => refreshState(false), 180);
   }
 
   function refreshState(initial) {
@@ -1774,6 +1809,25 @@
     setTimeout(() => refreshState(false), 1100);
   }
 
+  function requestQuickTileAdd() {
+    if (!bridge || typeof bridge.addQuickSettingsTile !== 'function') {
+      showToast(t('quickTileManual'));
+      return;
+    }
+    const response = parseJson(bridge.addQuickSettingsTile(), {});
+    if (response.accepted === false) {
+      showToast(response.code === 'tile_manual_required'
+        ? t('quickTileManual')
+        : t('quickTileAddFailed'));
+      return;
+    }
+    if (response.code === 'tile_add_requested') {
+      showToast(t('quickTileAddRequested'));
+      setTimeout(() => refreshState(false), 420);
+      setTimeout(() => refreshState(false), 1400);
+    }
+  }
+
   function renderDiagnostics() {
     if (!ui.state) {
       return;
@@ -2296,6 +2350,18 @@
     $$('[data-setting-island]').forEach((button) => {
       button.classList.toggle('active', button.getAttribute('data-setting-island') === ui.islandMode);
     });
+    const quickTile = ui.state && ui.state.environment && ui.state.environment.quickTile
+      ? ui.state.environment.quickTile : {};
+    const addTileButton = $('addQuickTileButton');
+    const addTileLabel = $('addQuickTileLabel');
+    if (addTileButton && addTileLabel) {
+      const added = Boolean(quickTile.added);
+      addTileButton.classList.toggle('added', added);
+      addTileLabel.removeAttribute('data-i18n');
+      addTileLabel.textContent = added ? t('quickTileAddedLabel') : t('addQuickTile');
+      addTileButton.setAttribute('aria-label', addTileLabel.textContent);
+      addTileButton.title = addTileLabel.textContent;
+    }
   }
 
   function persistSettings() {
@@ -3239,6 +3305,7 @@
     });
     $('exportDataButton').addEventListener('click', exportLocalData);
     $('clearRecentsButton').addEventListener('click', clearRecents);
+    $('addQuickTileButton').addEventListener('click', requestQuickTileAdd);
     $('updateButton').addEventListener('click', handleUpdateAction);
     $('settingsUpdateButton').addEventListener('click', handleUpdateAction);
     $('updateRefreshButton').addEventListener('click', () => refreshUpdates(false));
@@ -3288,6 +3355,14 @@
     },
     onSearch: onSearch,
     onReverseGeocode: onReverseGeocode,
+    onTileRequestResult: onTileRequestResult,
+    openRequirements: function () {
+      refreshState(false);
+      const blockers = ui.state && Array.isArray(ui.state.blockers) ? ui.state.blockers : [];
+      if (blockers.length) {
+        showRequiredSheet(blockers);
+      }
+    },
     handleBack: function () {
       if (ui.sheet) {
         closeSheets();

@@ -193,6 +193,31 @@ final class AppRepository {
         }
     }
 
+    static JSONObject resolveTilePlace(JSONObject selected, JSONObject simulation) {
+        JSONObject normalized = normalizePlace(selected, "selected");
+        if (normalized != null) {
+            return normalized;
+        }
+        if (simulation == null) {
+            return null;
+        }
+        double lat = simulation.optDouble("lat", Double.NaN);
+        double lon = simulation.optDouble("lon", Double.NaN);
+        if (!GeoMath.valid(lat, lon)) {
+            return null;
+        }
+        JSONObject fallback = new JSONObject();
+        try {
+            fallback.put("lat", lat);
+            fallback.put("lon", lon);
+            fallback.put("label", simulation.optString("label", ""));
+            fallback.put("address", simulation.optString("address", ""));
+            fallback.put("source", "last_simulation");
+        } catch (JSONException ignored) {
+        }
+        return normalizePlace(fallback, "last_simulation");
+    }
+
     static synchronized void saveSimulation(Context context, JSONObject simulation) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()

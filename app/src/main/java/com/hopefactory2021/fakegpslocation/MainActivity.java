@@ -2,6 +2,7 @@ package com.hopefactory2021.fakegpslocation;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.StatusBarManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
@@ -12,6 +13,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.drawable.Icon;
 import android.graphics.Insets;
 import android.location.Address;
 import android.location.Geocoder;
@@ -63,16 +65,22 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_LOCATION_PERMISSION = 5001;
     private static final int REQUEST_NOTIFICATION_PERMISSION = 5002;
     private static final String PROMPT_PREFS = "permission_prompt_state";
+    static final String EXTRA_OPEN_REQUIREMENTS =
+            "com.hopefactory2021.fakegpslocation.extra.OPEN_REQUIREMENTS";
 
     private WebView webView;
     private Handler mainHandler;
     private ExecutorService networkExecutor;
     private boolean pageLoaded;
     private int pendingNotificationRefresh;
+    private boolean openRequirementsWhenReady;
+    private volatile boolean tileAddRequestPending;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        openRequirementsWhenReady = getIntent() != null
+                && getIntent().getBooleanExtra(EXTRA_OPEN_REQUIREMENTS, false);
         configureEdgeToEdge();
         mainHandler = new Handler(Looper.getMainLooper());
         networkExecutor = Executors.newFixedThreadPool(2);
@@ -91,9 +99,19 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        maybeResumeInterrupted();
         if (pageLoaded) {
             notifyNativeState();
+            openRequirementsIfReady();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_REQUIREMENTS, false)) {
+            openRequirementsWhenReady = true;
+            openRequirementsIfReady();
         }
     }
 
@@ -278,6 +296,7 @@ public final class MainActivity extends Activity {
             public void onPageFinished(WebView webView, String url) {
                 pageLoaded = true;
                 notifyNativeState();
+                openRequirementsIfReady();
                 rootRequestInsets(webView);
             }
 
@@ -320,21 +339,19 @@ public final class MainActivity extends Activity {
         return true;
     }
 
-    private void maybeResumeInterrupted() {
-        JSONObject saved = AppRepository.getSimulation(this);
-        if (saved.optBoolean("wantRunning", false)
-                && !SimulationService.isSimulationServiceRunning(this)
-                && missingStartBlockers().length() == 0) {
-            Intent intent = new Intent(this, SimulationService.class);
-            startSimulationService(intent);
-        }
-    }
-
     private void notifyNativeState() {
         if (webView == null || !pageLoaded) {
             return;
         }
         callJs("window.VLNative && window.VLNative.refreshFromNative()");
+    }
+
+    private void openRequirementsIfReady() {
+        if (!openRequirementsWhenReady || webView == null || !pageLoaded) {
+            return;
+        }
+        openRequirementsWhenReady = false;
+        callJs("window.VLNative && window.VLNative.openRequirements()");
     }
 
     private void callJs(String script) {
@@ -360,7 +377,7 @@ public final class MainActivity extends Activity {
         JSONObject state = new JSONObject();
         JSONObject data = AppRepository.getData(this);
         JSONObject simulation = SimulationService.getState(this);
-        JSONArray blockers = missingStartBlockers();
+        JSONArray blockers = SimulationService.missingStartBlockers(this);
         PackageInfo packageInfo = null;
         try {
             packageInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
@@ -435,6 +452,7 @@ public final class MainActivity extends Activity {
             }
             env.put("privilege", privilege);
             env.put("serviceRunning", SimulationService.isSimulationServiceRunning(this));
+            env.put("quickTile", QuickTileState.snapshot(this));
             env.put("manufacturer", Build.MANUFACTURER);
             env.put("model", Build.MODEL);
             env.put("androidRelease", Build.VERSION.RELEASE);
@@ -447,32 +465,6 @@ public final class MainActivity extends Activity {
         } catch (JSONException ignored) {
         }
         return env;
-    }
-
-    private JSONArray missingStartBlockers() {
-        JSONArray blockers = new JSONArray();
-        boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-        if (!fine) {
-            blockers.put("permission_location");
-        }
-        if (!SimulationService.mockLocationAllowed(this)) {
-            blockers.put("permission_mock_location");
-        }
-        LocationManager manager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
-        boolean enabled;
-        try {
-            enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                    ? manager != null && manager.isLocationEnabled()
-                    : manager != null
-                    && (manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
-                    || manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER));
-        } catch (Throwable ignored) {
-            enabled = false;
-        }
-        if (!enabled) {
-            blockers.put("location_switch_off");
-        }
-        return blockers;
     }
 
     private void requestLocationPermission() {
@@ -863,7 +855,9 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public String saveSelection(String json) {
             try {
-                return AppRepository.saveSelection(MainActivity.this, new JSONObject(json)).toString();
+                JSONObject updated = AppRepository.saveSelection(MainActivity.this, new JSONObject(json));
+                runOnUiThread(() -> SimulationService.requestTileRefresh(MainActivity.this));
+                return updated.toString();
             } catch (Throwable ignored) {
                 return AppRepository.getData(MainActivity.this).toString();
             }
@@ -901,6 +895,7 @@ public final class MainActivity extends Activity {
                             new Intent(MainActivity.this, SimulationService.class)
                                     .setAction(SimulationService.ACTION_REFRESH_ISLAND)));
                 }
+                runOnUiThread(() -> SimulationService.requestTileRefresh(MainActivity.this));
                 return updated.toString();
             } catch (Throwable ignored) {
                 return AppRepository.getData(MainActivity.this).toString();
@@ -918,7 +913,7 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public String startFixed(String json) {
-            JSONArray blockers = missingStartBlockers();
+            JSONArray blockers = SimulationService.missingStartBlockers(MainActivity.this);
             if (blockers.length() > 0) {
                 return attemptResponse(false, "blocked", blockers);
             }
@@ -950,7 +945,7 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public String startRoute(String json) {
-            JSONArray blockers = missingStartBlockers();
+            JSONArray blockers = SimulationService.missingStartBlockers(MainActivity.this);
             if (blockers.length() > 0) {
                 return attemptResponse(false, "blocked", blockers);
             }
@@ -1122,6 +1117,65 @@ public final class MainActivity extends Activity {
                     () -> mainHandler.post(MainActivity.this::notifyNativeState)));
             return "{\"accepted\":true,\"code\":\"install_requested\"}";
         }
+
+        @JavascriptInterface
+        public String addQuickSettingsTile() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                return quickTileResponse(false, "tile_manual_required");
+            }
+            if (tileAddRequestPending) {
+                return quickTileResponse(true, "tile_add_requested");
+            }
+            try {
+                StatusBarManager manager = getSystemService(StatusBarManager.class);
+                if (manager == null) {
+                    return quickTileResponse(false, "tile_add_failed");
+                }
+                ComponentName component = new ComponentName(
+                        getPackageName(),
+                        "com.hopefactory2021.fakegpslocation.VirtualLocationTileService");
+                tileAddRequestPending = true;
+                manager.requestAddTileService(
+                        component,
+                        getString(R.string.quick_tile_label),
+                        Icon.createWithResource(MainActivity.this, R.drawable.ic_notification),
+                        getMainExecutor(),
+                        result -> {
+                            tileAddRequestPending = false;
+                            String code;
+                            if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) {
+                                code = "tile_added";
+                            } else if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                                code = "tile_already_added";
+                            } else {
+                                code = "tile_add_failed";
+                            }
+                            finishTileAddRequest(code);
+                        });
+                return quickTileResponse(true, "tile_add_requested");
+            } catch (Throwable error) {
+                Log.w(TAG, "Unable to request quick settings tile", error);
+                tileAddRequestPending = false;
+                QuickTileState.setLastResult(MainActivity.this, "tile_add_failed");
+                return quickTileResponse(false, "tile_add_failed");
+            }
+        }
+    }
+
+    private void finishTileAddRequest(String code) {
+        QuickTileState.setLastResult(this, code);
+        mainHandler.post(() -> callJs("window.VLNative && window.VLNative.onTileRequestResult("
+                + JSONObject.quote(code) + ")"));
+    }
+
+    private static String quickTileResponse(boolean accepted, String code) {
+        JSONObject out = new JSONObject();
+        try {
+            out.put("accepted", accepted);
+            out.put("code", code);
+        } catch (JSONException ignored) {
+        }
+        return out.toString();
     }
 
     private static String attemptResponse(boolean accepted, String code, JSONArray blockers) {

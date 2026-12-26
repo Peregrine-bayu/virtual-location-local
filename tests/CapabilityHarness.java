@@ -8,7 +8,7 @@ public final class CapabilityHarness {
     private CapabilityHarness() {
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         expect("auto -> standard live updates",
                 CapabilityManager.resolve("auto", 37, true, true, true),
                 "system", "standard_live_updates", "system");
@@ -36,6 +36,31 @@ public final class CapabilityHarness {
         expect("system permission missing on API 36",
                 CapabilityManager.resolve("auto", 36, false, true, true),
                 "overlay", "floating_capsule_fallback", "overlay");
+
+        JSONObject selected = new JSONObject()
+                .put("lat", 39.9042)
+                .put("lon", 116.4074)
+                .put("label", "Beijing")
+                .put("address", "Dongcheng");
+        JSONObject simulation = new JSONObject()
+                .put("lat", 31.230416)
+                .put("lon", 121.473701)
+                .put("label", "Shanghai")
+                .put("address", "Huangpu");
+        JSONObject preferred = AppRepository.resolveTilePlace(selected, simulation);
+        check("tile uses the latest selected place",
+                preferred != null
+                        && Math.abs(preferred.optDouble("lat") - 39.9042) < 0.000001
+                        && "Beijing".equals(preferred.optString("label")));
+
+        JSONObject invalidSelected = new JSONObject().put("lat", 95.0).put("lon", 0.0);
+        JSONObject fallback = AppRepository.resolveTilePlace(invalidSelected, simulation);
+        check("tile falls back to the last simulation point",
+                fallback != null
+                        && Math.abs(fallback.optDouble("lat") - 31.230416) < 0.000001
+                        && "Shanghai".equals(fallback.optString("label")));
+        check("tile rejects missing coordinates",
+                AppRepository.resolveTilePlace(new JSONObject(), new JSONObject()) == null);
         System.out.println("CapabilityHarness: " + passed + " checks passed");
     }
 
@@ -46,6 +71,14 @@ public final class CapabilityHarness {
                 && recommended.equals(result.optString("recommendedProvider"));
         if (!ok) {
             throw new AssertionError(name + " -> " + result);
+        }
+        passed += 1;
+        System.out.println("PASS " + name);
+    }
+
+    private static void check(String name, boolean condition) {
+        if (!condition) {
+            throw new AssertionError(name);
         }
         passed += 1;
         System.out.println("PASS " + name);

@@ -54,6 +54,14 @@
       deviceModel: '机型',
       securityPatch: '安全补丁',
       package: '应用包',
+      localeTime: '区域 / 时区',
+      hardwareSnapshot: 'SoC / ABI',
+      displaySnapshot: '屏幕 / 字号',
+      memorySnapshot: '内存',
+      storageSnapshot: '存储',
+      batterySnapshot: '电池',
+      networkSnapshot: '网络',
+      providersSnapshot: '定位 Provider',
       mapTab: '地图',
       routeTab: '路线',
       diagnosticsTab: '诊断',
@@ -293,6 +301,14 @@
       deviceModel: 'Model',
       securityPatch: 'Security patch',
       package: 'Package',
+      localeTime: 'Locale / timezone',
+      hardwareSnapshot: 'SoC / ABI',
+      displaySnapshot: 'Display / font',
+      memorySnapshot: 'Memory',
+      storageSnapshot: 'Storage',
+      batterySnapshot: 'Battery',
+      networkSnapshot: 'Network',
+      providersSnapshot: 'Location providers',
       mapTab: 'Map',
       routeTab: 'Route',
       diagnosticsTab: 'Diagnostics',
@@ -652,6 +668,16 @@
     }
     const km = value / 1000;
     return km.toFixed(km < 10 ? 2 : 1) + ' km';
+  }
+
+  function formatBytes(bytes) {
+    const value = Math.max(0, Number(bytes) || 0);
+    const gib = value / 1073741824;
+    if (gib >= 1) {
+      return gib.toFixed(gib < 10 ? 2 : 1) + ' GB';
+    }
+    const mib = value / 1048576;
+    return mib.toFixed(mib < 10 ? 1 : 0) + ' MB';
   }
 
   function formatDuration(seconds) {
@@ -1836,6 +1862,47 @@
     setText('devicePatch', env.securityPatch || '-');
     setText('devicePackage', ui.state.packageName || '-');
     setText('deviceVersion', (ui.state.versionName || '-') + ' · ' + (ui.state.versionCode || '-'));
+    const snapshot = ui.state.diagnostics || {};
+    const deviceSnapshot = snapshot.device || {};
+    const systemSnapshot = snapshot.system || {};
+    const displaySnapshot = snapshot.display || {};
+    const memorySnapshot = snapshot.memory || {};
+    const storageSnapshot = snapshot.storage || {};
+    const batterySnapshot = snapshot.battery || {};
+    const networkSnapshot = snapshot.network || {};
+    const locationSnapshot = snapshot.location || {};
+    setText('deviceLocale', [systemSnapshot.locale, systemSnapshot.timezone].filter(Boolean).join(' · ') || '-');
+    setText('deviceHardware', [
+      deviceSnapshot.socManufacturer, deviceSnapshot.socModel, deviceSnapshot.supportedAbis
+    ].filter(Boolean).join(' · ') || '-');
+    setText('deviceDisplay', displaySnapshot.widthDp
+      ? displaySnapshot.widthDp + ' × ' + displaySnapshot.heightDp + ' dp · '
+        + displaySnapshot.densityDpi + ' dpi · ' + Number(systemSnapshot.fontScale || 1).toFixed(2) + '×'
+      : '-');
+    setText('deviceMemory', memorySnapshot.totalBytes
+      ? formatBytes(memorySnapshot.availableBytes) + ' / ' + formatBytes(memorySnapshot.totalBytes)
+        + (memorySnapshot.lowMemory ? ' · LOW' : '')
+      : '-');
+    setText('deviceStorage', storageSnapshot.dataTotalBytes
+      ? formatBytes(storageSnapshot.dataAvailableBytes) + ' / ' + formatBytes(storageSnapshot.dataTotalBytes)
+      : '-');
+    const batteryValue = Number(batterySnapshot.percent);
+    setText('deviceBattery', Number.isFinite(batteryValue) && batteryValue >= 0
+      ? batteryValue + '% · ' + (batterySnapshot.charging ? 'CHARGING' : 'ON BATTERY')
+        + ' · ' + Number(batterySnapshot.temperatureC || 0).toFixed(1) + '°C'
+      : '-');
+    const transports = [];
+    if (networkSnapshot.wifi) transports.push('Wi-Fi');
+    if (networkSnapshot.cellular) transports.push('Cellular');
+    if (networkSnapshot.ethernet) transports.push('Ethernet');
+    if (networkSnapshot.vpn) transports.push('VPN');
+    setText('deviceNetwork', [transports.join('+') || (networkSnapshot.available ? 'Connected' : 'Offline'),
+      networkSnapshot.validated ? 'VALIDATED' : 'UNVALIDATED',
+      networkSnapshot.metered ? 'METERED' : 'UNMETERED'].join(' · '));
+    const providerNames = Array.isArray(locationSnapshot.providers)
+      ? locationSnapshot.providers.map((item) => item.name + (item.enabled ? ' ✓' : ' ×')).join(' · ')
+      : '';
+    setText('deviceProviders', providerNames || '-');
     decorateIcons();
   }
 
@@ -2466,6 +2533,7 @@
         versionCode: ui.state ? ui.state.versionCode : 0
       },
       device: env,
+      deviceSnapshot: ui.state ? ui.state.diagnostics || {} : {},
       checks: diagnosticChecks(env, simulation),
       update: ui.state ? ui.state.update || {} : {},
       simulation: simulation

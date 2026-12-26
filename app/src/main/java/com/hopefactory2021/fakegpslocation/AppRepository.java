@@ -237,6 +237,8 @@ final class AppRepository {
             simulation.put("joystick", false);
             simulation.put("islandProvider", "notification");
             simulation.put("islandVisible", false);
+            simulation.put("recoveryAttempts", 0);
+            simulation.put("lastRecoveryAt", 0L);
             simulation.put("updatedAt", System.currentTimeMillis());
         } catch (JSONException ignored) {
         }

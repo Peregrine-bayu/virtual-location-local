@@ -172,6 +172,11 @@
 - 权限层内置三档：普通用户授权；Shizuku UID 2000 与 Device Owner/Profile Owner/Dhizuku
   中等通道；Magisk / KernelSU / APatch / `su` 的 Root 通道。所有自动配置只执行固定白名单，
   不接收外部任意命令；没有 Root 时不会触发 `su` 提示。
+- 诊断层采集完整的本地兼容性快照，包括设备/系统、SoC/ABI、显示与字号、内存/存储、
+  电池、网络、Provider 库存、区域/时区、安装器与 App 签名摘要；不采集联系人、短信、
+  相册等个人内容或设备唯一标识，也不自动上传。
+- 定位 Provider 除 gps/fused/network 外会探测系统暴露的 OEM Provider；瞬时注入失败采用
+  最多 5 次退避重注册，只有连续失败才停止并把真实错误交给诊断页。
 - 已检查实体 HONOR Android 17 的 framework 与 SystemUI 17.0.0.1：
   系统包含标准 promoted ongoing 管线以及 `smart_island_capsule_data` 原生处理路径。
 
@@ -235,3 +240,4 @@
   验证不得交给安装器。
 - Splash 透明标志、旧系统启动背景、Web 首屏分层缓动和 `prefers-reduced-motion`
   均通过资源/视觉检查；Root 与 Shizuku 通道按可用性择优展示并可独立触发。
+- 设备快照的字段必须能在诊断页与复制/分享报告中一致出现；无个人内容与设备标识字段。

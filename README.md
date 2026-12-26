@@ -1,13 +1,13 @@
-# Virtual Location Local 2.4
+# Virtual Location Local 2.5
 
 面向 Android 的无 Root 虚拟定位与跨系统胶囊测试工具。工程按用户给定的包名和版本号构建，不依赖 Gradle、Google Play Services、广告、计费或第三方定位 SDK。
 
 - 包名：`com.hopefactory2021.fakegpslocation`
-- versionCode：`20261230`
-- versionName：`Local 2.4`
+- versionCode：`20261231`
+- versionName：`Local 2.5`
 - minSdk：23
 - targetSdk：35
-- 产物：[outputs/VirtualLocationLocal-2.4-refined.apk](outputs/VirtualLocationLocal-2.4-refined.apk)
+- 产物：[outputs/VirtualLocationLocal-2.5-refined.apk](outputs/VirtualLocationLocal-2.5-refined.apk)
 - GitHub：<https://github.com/Peregrine-bayu/virtual-location-local>
 
 ## 功能
@@ -31,6 +31,9 @@
 - 可选 Shizuku 13.1.5（UID 2000）一键配置模拟位置、权限、悬浮窗与电池白名单
 - 全权限层级内置：普通授权、Shizuku/ADB、Device Owner/Profile Owner/Dhizuku、
   Root（Magisk / KernelSU / APatch）固定白名单配置
+- 全量本地诊断快照：设备/系统、SoC/ABI、显示/字号、内存/存储、电池、网络、
+  Provider 库存、权限与签名信息；不采集个人内容或设备唯一标识，不上传云端
+- 定位注入稳定性：OEM Provider 自动发现、瞬时失败重注册、最多 5 次退避重试和恢复记录
 - 诊断页展示当前胶囊策略、承载 Provider、配置通道、Shizuku 状态与选择原因
 - 内置 GitHub 更新键：读取最新 Release 的 `update.json`，下载 APK 并强制校验 SHA-256
 
@@ -63,9 +66,9 @@ DEBUGGABLE=1 ./tools/build.sh
 ./tools/build.sh
 
 # 3. 提交版本并推送匹配的 Tag
-git tag v2.5.20261231
+git tag v2.6.20261232
 git push origin main
-git push origin v2.5.20261231
+git push origin v2.6.20261232
 ```
 
 `.github/workflows/release.yml` 会安装 Android 35 SDK、运行纯 Java 回归、使用仓库
@@ -117,6 +120,7 @@ node work/ui-test/ui-smoke.mjs
 - `app/src/main/java/.../CapabilityManager.java`：统一 Island Provider 解析
 - `app/src/main/java/.../ShizukuController.java` / `ShizukuApi24.java`：Shizuku 权限探测与一键配置
 - `app/src/main/java/.../RootSetup.java`：Magisk/KernelSU/APatch 探测与 Root 白名单配置
+- `app/src/main/java/.../DeviceDiagnostics.java`：隐私安全的完整设备诊断快照
 - `app/src/main/java/.../UpdateManager.java`：GitHub Release 检查、下载与 SHA-256 校验
 - `app/src/main/java/.../UpdateFileProvider.java`：向系统安装器只读提供已校验 APK
 - `app/src/main/java/.../MainActivity.java`：安全 WebView 宿主与原生桥接
@@ -127,8 +131,8 @@ node work/ui-test/ui-smoke.mjs
 - `tools/generate_icons.py`：从母版生成全部 Android/Web 图标与单色通知遮罩
 - `app/libs/shizuku/`：本地化的 Shizuku 13.1.5 官方 API/Provider 与 MIT 许可
 - `tools/build.sh`：无 Gradle 的可重复构建脚本
-- `work/ui-test/ui-smoke.mjs`：69 项 UI 交互回归（含品牌位、动态版本、更新键、
-  Shizuku/Root 双通道、Provider 卡片、胶囊弹簧、Sheet 拖拽和深色对比度）
+- `work/ui-test/ui-smoke.mjs`：71 项 UI 交互回归（含设备快照、Shizuku/Root 双通道、
+  Provider 库存、更新键、品牌位、胶囊弹簧和 320 px 小屏）
 - `.github/workflows/release.yml`：Tag 驱动的签名构建与 GitHub Release 发布
 
 详细手机基线、旧版缺陷、翻新方案与 Android 运行时验收见

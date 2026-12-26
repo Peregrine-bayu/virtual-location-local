@@ -371,6 +371,7 @@ public final class MainActivity extends Activity {
             state.put("simulation", simulation);
             state.put("blockers", blockers);
             state.put("environment", environmentState());
+            state.put("diagnostics", DeviceDiagnostics.collect(this));
             state.put("update", UpdateManager.getState(this));
             state.put("versionName", packageInfo == null || packageInfo.versionName == null
                     ? "" : packageInfo.versionName);

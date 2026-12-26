@@ -30,8 +30,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class SimulationService extends Service {
@@ -90,6 +92,8 @@ public final class SimulationService extends Service {
     private PowerManager.WakeLock wakeLock;
     private boolean notificationCreated;
     private boolean liveUpdateFailureLogged;
+    private int consecutiveInjectionFailures;
+    private int recoveryCount;
 
     private final Runnable normalTick = new Runnable() {
         @Override
@@ -99,7 +103,11 @@ public final class SimulationService extends Service {
             }
             try {
                 advanceRouteIfNeeded();
+                if (activeProviders.isEmpty()) {
+                    setupTestProviders();
+                }
                 injectCurrentLocation(Math.min(tickCount + 1, 4));
+                consecutiveInjectionFailures = 0;
                 tickCount++;
                 publishRuntime(false);
                 if (tickCount % 2 == 1) {
@@ -107,7 +115,33 @@ public final class SimulationService extends Service {
                     persistState();
                 }
             } catch (Throwable error) {
-                failRunning("injection_failed", error.getClass().getSimpleName() + ": " + safeMessage(error));
+                consecutiveInjectionFailures += 1;
+                String detail = error.getClass().getSimpleName() + ": " + safeMessage(error);
+                if (consecutiveInjectionFailures < 5 && running) {
+                    Log.w(TAG, "transient injection failure "
+                            + consecutiveInjectionFailures + "/5: " + detail);
+                    rebuildTestProviders();
+                    recoveryCount += 1;
+                    synchronized (STATE_LOCK) {
+                        put(state, "providers", new JSONArray(activeProviders));
+                        put(state, "verification", "pending");
+                        put(state, "verificationDetail",
+                                "Recovering mock providers · attempt "
+                                        + consecutiveInjectionFailures + "/5");
+                        put(state, "recoveryAttempts", recoveryCount);
+                        put(state, "lastRecoveryAt", System.currentTimeMillis());
+                        put(state, "updatedAt", System.currentTimeMillis());
+                    }
+                    publishRuntime(false);
+                    updateNotification();
+                    if (engineHandler != null) {
+                        engineHandler.postDelayed(this,
+                                Math.min(2500L, 1000L + consecutiveInjectionFailures * 250L));
+                    }
+                    return;
+                }
+                failRunning(activeProviders.isEmpty() ? "no_mock_provider" : "injection_failed",
+                        detail);
                 return;
             }
             engineHandler.postDelayed(this, TICK_MS);
@@ -352,6 +386,8 @@ public final class SimulationService extends Service {
         routeCompleted = false;
         startedElapsed = SystemClock.elapsedRealtime();
         tickCount = 0;
+        consecutiveInjectionFailures = 0;
+        recoveryCount = 0;
         lastJoystickStepElapsed = 0L;
         resetJoystickVector();
         beginRun("fixed");
@@ -410,6 +446,8 @@ public final class SimulationService extends Service {
         routeStartedElapsed = SystemClock.elapsedRealtime();
         startedElapsed = routeStartedElapsed;
         tickCount = 0;
+        consecutiveInjectionFailures = 0;
+        recoveryCount = 0;
         resetJoystickVector();
         beginRun("route");
     }
@@ -455,6 +493,8 @@ public final class SimulationService extends Service {
             startedElapsed = SystemClock.elapsedRealtime();
         }
         tickCount = 0;
+        consecutiveInjectionFailures = 0;
+        recoveryCount = 0;
         resetJoystickVector();
         beginRun(mode);
     }
@@ -462,13 +502,23 @@ public final class SimulationService extends Service {
     private void beginRun(String mode) {
         running = true;
         stopRequested = false;
+        consecutiveInjectionFailures = 0;
+        recoveryCount = 0;
         acquireWakeLock();
         setupTestProviders();
-        if (activeProviders.isEmpty()) {
-            failRunning("no_mock_provider", "No writable mock location provider");
-            return;
+        synchronized (STATE_LOCK) {
+            put(state, "recoveryAttempts", 0);
+            put(state, "lastRecoveryAt", 0L);
+            if (activeProviders.isEmpty()) {
+                put(state, "providers", new JSONArray());
+                put(state, "verificationDetail", "Waiting for a writable mock provider");
+            }
         }
-        Log.i(TAG, "run started mode=" + mode + " providers=" + join(activeProviders));
+        if (activeProviders.isEmpty()) {
+            Log.w(TAG, "no provider ready at startup; scheduling recovery");
+        } else {
+            Log.i(TAG, "run started mode=" + mode + " providers=" + join(activeProviders));
+        }
         putRuntimeChecked("providers", new JSONArray(activeProviders));
         publishRuntime(false);
         persistState();
@@ -670,26 +720,47 @@ public final class SimulationService extends Service {
         if (locationManager == null) {
             return;
         }
+        Set<String> attempted = new HashSet<>();
         for (String provider : PROVIDER_ORDER) {
             if (configureProvider(provider)) {
                 activeProviders.add(provider);
             }
+            attempted.add(provider);
+        }
+        try {
+            for (String provider : locationManager.getAllProviders()) {
+                if (provider == null || provider.length() == 0
+                        || "passive".equals(provider) || attempted.contains(provider)) {
+                    continue;
+                }
+                attempted.add(provider);
+                if (configureProvider(provider)) {
+                    activeProviders.add(provider);
+                }
+            }
+        } catch (Throwable ignored) {
         }
     }
 
+    private void rebuildTestProviders() {
+        activeProviders.clear();
+        setupTestProviders();
+    }
+
     private boolean configureProvider(String provider) {
-        if (locationManager == null) {
+        if (locationManager == null || provider == null || provider.length() == 0) {
             return false;
         }
-        boolean requiresNetwork = "network".equals(provider);
-        boolean requiresSatellite = "gps".equals(provider);
-        boolean supportsAltitude = !"network".equals(provider);
-        boolean supportsSpeed = !"network".equals(provider);
-        boolean supportsBearing = !"network".equals(provider);
-        int power = "gps".equals(provider)
+        String normalized = provider.toLowerCase(Locale.US);
+        boolean requiresNetwork = normalized.contains("network");
+        boolean requiresSatellite = normalized.contains("gps") || normalized.contains("gnss");
+        boolean supportsAltitude = !requiresNetwork;
+        boolean supportsSpeed = !requiresNetwork;
+        boolean supportsBearing = !requiresNetwork;
+        int power = requiresSatellite || normalized.contains("fused")
                 ? android.location.Criteria.POWER_HIGH
                 : android.location.Criteria.POWER_LOW;
-        int accuracy = "network".equals(provider)
+        int accuracy = requiresNetwork
                 ? android.location.Criteria.ACCURACY_COARSE
                 : android.location.Criteria.ACCURACY_FINE;
         try {

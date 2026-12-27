@@ -107,20 +107,22 @@ final class UpdateManager {
         new Thread(() -> {
             Throwable directError = null;
             try {
-                JSONObject result = fetchDirectManifest(appContext);
-                put(result, "source", "direct_manifest");
-                save(appContext, result);
-                return;
-            } catch (Throwable error) {
-                directError = error;
-            }
-            try {
-                JSONObject result = fetchLatestRelease(appContext);
-                put(result, "source", "github_api_fallback");
-                save(appContext, result);
-            } catch (Throwable apiError) {
-                saveError(appContext, "update_check_failed",
-                        "direct=" + safeMessage(directError) + "; api=" + safeMessage(apiError));
+                try {
+                    JSONObject result = fetchDirectManifest(appContext);
+                    put(result, "source", "direct_manifest");
+                    save(appContext, result);
+                } catch (Throwable error) {
+                    directError = error;
+                    try {
+                        JSONObject result = fetchLatestRelease(appContext);
+                        put(result, "source", "github_api_fallback");
+                        save(appContext, result);
+                    } catch (Throwable apiError) {
+                        saveError(appContext, "update_check_failed",
+                                "direct=" + safeMessage(directError)
+                                        + "; api=" + safeMessage(apiError));
+                    }
+                }
             } finally {
                 checking = false;
                 notifyChanged(listener);

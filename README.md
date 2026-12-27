@@ -1,13 +1,13 @@
-# Virtual Location Local 2.9
+# Virtual Location Local 3.0
 
 面向 Android 的无 Root 虚拟定位与跨系统胶囊测试工具。工程按用户给定的包名和版本号构建，不依赖 Gradle、Google Play Services、广告、计费或第三方定位 SDK。
 
 - 包名：`com.hopefactory2021.fakegpslocation`
-- versionCode：`20261235`
-- versionName：`Local 2.9`
+- versionCode：`20261236`
+- versionName：`Local 3.0`
 - minSdk：23
 - targetSdk：35
-- 产物：[outputs/VirtualLocationLocal-2.9-refined.apk](outputs/VirtualLocationLocal-2.9-refined.apk)
+- 产物：[outputs/VirtualLocationLocal-3.0-refined.apk](outputs/VirtualLocationLocal-3.0-refined.apk)
 - GitHub：<https://github.com/Peregrine-bayu/virtual-location-local>
 
 ## 功能
@@ -21,8 +21,8 @@
 - Android 7.0+ Quick Settings 磁贴：Android 13+ 设置页一键请求添加，旧版在快捷设置
   编辑页手动添加；磁贴直接使用上次选定位置，点按启动、再点停止，正常退出任务或划掉
   最近任务后仍可直达
-- Android 11+ 磁贴启动使用无界面透明桥接 Activity 获得短暂 TOP 状态，再启动 location
-  前台服务；符合 Android 14/15/16/17 的 while-in-use FGS 限制
+- Android 14+ 磁贴直接以 `specialUse` 前台服务启动/停止，无 Activity 过渡和闪屏；
+  Android 11–13 保留无界面透明桥接 Activity 获得短暂 TOP 状态
 - 米制悬浮摇杆，支持拖动、关闭和步行/跑步/驾车速度档位
 - 权限、模拟位置应用、定位开关、电池限制、悬浮窗和引擎状态诊断
 - 默认跟随系统语言，可切换 System / 中文 / English
@@ -36,7 +36,8 @@
 - 独立圆形地图工具、透明胶囊搜索/路线栏、高模糊 Sheet 与可拖拽关闭回弹
 - 底部 Liquid Glass 胶囊可拖动，使用速度拉伸、连续图标邻近、方向高光和惯性弹簧
 - 统一 Island Provider：Android 16+ 标准 Live Updates →顶部悬浮胶囊→常驻通知自动降级
-- 跨机型顶部悬浮胶囊支持展开、模糊背景、固定位置/路线进度和停止自动清理
+- 跨机型顶部悬浮胶囊支持展开、半透明玻璃材质、固定位置/路线进度和停止自动清理；
+  不再申请跨窗口系统模糊，避免荣耀等机型把整张桌面背景一起虚化
 - 可选 Shizuku 13.1.5（UID 2000）一键配置模拟位置、权限、悬浮窗与电池白名单
 - 全权限层级内置：普通授权、Shizuku/ADB、Device Owner/Profile Owner/Dhizuku、
   Root（Magisk / KernelSU / APatch）固定白名单配置
@@ -45,7 +46,10 @@
 - 定位注入稳定性：OEM Provider 自动发现、瞬时失败重注册、最多 5 次退避重试和恢复记录
 - 诊断页展示当前胶囊策略、承载 Provider、配置通道、Shizuku 状态与选择原因
 - 内置 GitHub 更新键：读取最新 Release 的 `update.json`，下载 APK 并强制校验 SHA-256
-- 更新直连 `releases/latest/download/update.json` 并禁用缓存，API 仅作备用；诊断卡与设置页均有独立刷新键，进入诊断页超过 10 分钟自动刷新
+- 更新直连 `releases/latest/download/update.json` 并禁用缓存，API 仅作备用；所有结束路径
+  都会释放 busy 状态；诊断卡与设置页均有独立刷新键，打开设置或进入诊断页时自动刷新过期/失败状态
+- 真机全链路回归：快捷磁贴启动/停止与状态同步、IME 顶起搜索和 Sheet、清除按钮去重、
+  诊断 Provider 完整换行、通知模式及停止操作、浮窗无全屏误模糊
 
 ## 构建
 
@@ -76,9 +80,9 @@ DEBUGGABLE=1 ./tools/build.sh
 ./tools/build.sh
 
 # 3. 提交版本并推送匹配的 Tag
-git tag v2.9.20261235
+git tag v3.0.20261236
 git push origin main
-git push origin v2.9.20261235
+git push origin v3.0.20261236
 ```
 
 `.github/workflows/release.yml` 会安装 Android 35 SDK、运行纯 Java 回归、使用仓库

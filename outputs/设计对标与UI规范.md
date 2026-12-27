@@ -190,7 +190,8 @@
 - 更新只读取公开 GitHub Release 的 `update.json` 与签名 APK，不以网页正文或文件名猜版本；
   只接受 HTTPS，下载后强制比对 SHA-256。
 - 默认请求 `releases/latest/download/update.json` 直连地址并禁用缓存，GitHub API 只作备用；
-  更新卡标题与 Settings 都保留独立刷新键，进入 Diagnostics 且缓存超过 10 分钟自动刷新。
+  更新卡标题与 Settings 都保留独立刷新键；打开 Settings 或进入 Diagnostics 且状态过期/失败时
+  自动刷新。检查线程无论直连成功、API 回退还是失败，都在 `finally` 中释放 busy 状态。
 - 已校验 APK 保存在应用私有目录，由 exported=false 的只读 Provider 临时授权给系统安装包
   管理器；不申请外部存储权限，也不静默安装。
 - Android 8+ 未知来源权限缺失时先跳到系统设置，返回后再次点击即可安装。
@@ -209,8 +210,10 @@
 - 磁贴本身使用与通知一致的品牌单色遮罩、`Virtual Location` 标签、active/inactive 双态，
   API 29+ 显示短副标题 `Running` / `Tap to start` / `Setup needed`；完整位置名放入
   contentDescription，避免双列快捷设置卡出现文字截断。
-- 点按成功的正常路径不出现 MainActivity；Android 11+ 只用零动画透明 Activity 建立短暂 TOP
-  状态来满足新版系统 while-in-use FGS 规则，随后立即退出，视觉上保持“下拉点按即生效”。
+- 点按成功的正常路径不出现 MainActivity；Android 14+ 由 `specialUse` 前台服务直接从磁贴
+  启动/停止，不经过任何 Activity 过渡；Android 11–13 才使用零动画透明 TOP 桥。
+- 磁贴启动和停止后必须主动刷新自身状态；停止后重新打开快捷设置必须立即显示未运行，
+  不允许残留 Enabled 直到下次点按才纠正。
 - 打开应用绝不自动启动定位；中断状态使用 Paused 而不是暗示会自动恢复的 Waiting to resume。
 - 平台“强行停止”与普通划掉最近任务是不同语义：前者受 Android 安全模型限制会禁用磁贴，
   后者必须保持可用。
@@ -275,6 +278,9 @@
   关闭胶囊和 Sheet 动画并保持最终状态正确。
 - Provider 自动/强制模式在 API 36 边界、权限缺失及推荐回退上通过纯逻辑测试。
 - 顶部悬浮胶囊展开前后无文字/状态球重叠，停止后 Window 与 Service 必须同时清理。
+- 顶部悬浮胶囊只使用自身半透明玻璃材质与阴影，不得设置跨窗口系统模糊把桌面全屏虚化。
+- 搜索 Sheet 必须随 IME insets 顶起，输入框和首条结果始终在键盘上方；隐藏 WebView 原生
+  搜索清除按钮，只保留一个自定义清除键。
 - 更新按钮状态机必须通过检查、下载、待安装三段 UI 回归；下载文件未经 SHA-256
   验证不得交给安装器。
 - 设置页必须展示可访问的 Quick Settings 添加按钮并覆盖 `tile_added` 回调状态；

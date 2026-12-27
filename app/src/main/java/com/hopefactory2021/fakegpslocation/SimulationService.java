@@ -39,6 +39,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class SimulationService extends Service {
     private static final String TAG = "VirtualLocationService";
     static final String ACTION_START_FIXED = "com.hopefactory2021.fakegpslocation.action.START_FIXED";
+    static final String ACTION_START_FIXED_TILE = "com.hopefactory2021.fakegpslocation.action.START_FIXED_TILE";
     static final String ACTION_START_ROUTE = "com.hopefactory2021.fakegpslocation.action.START_ROUTE";
     static final String ACTION_STOP = "com.hopefactory2021.fakegpslocation.action.STOP";
     static final String ACTION_SHOW_JOYSTICK = "com.hopefactory2021.fakegpslocation.action.SHOW_JOYSTICK";
@@ -210,6 +211,7 @@ public final class SimulationService extends Service {
         if (service == null || service.mainHandler == null) {
             return false;
         }
+        Log.i(TAG, "stop requested from quick settings tile");
         service.mainHandler.post(service::stopSimulation);
         return true;
     }
@@ -264,13 +266,17 @@ public final class SimulationService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         boolean stopAction = ACTION_STOP.equals(action);
+        boolean tileStart = ACTION_START_FIXED_TILE.equals(action);
         if (stopAction) {
             stopSimulation();
             return START_NOT_STICKY;
         }
         try {
             if (!notificationCreated || !running) {
-                ensureForeground(loc("正在启动", "Starting"));
+                int foregroundType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                        ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                        : ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
+                ensureForeground(loc("正在启动", "Starting"), foregroundType);
                 notificationCreated = true;
             }
         } catch (RuntimeException error) {
@@ -307,7 +313,7 @@ public final class SimulationService extends Service {
             return START_NOT_STICKY;
         }
 
-        if (ACTION_START_FIXED.equals(action) && intent != null) {
+        if ((ACTION_START_FIXED.equals(action) || tileStart) && intent != null) {
             double lat = intent.getDoubleExtra(EXTRA_LAT, Double.NaN);
             double lon = intent.getDoubleExtra(EXTRA_LON, Double.NaN);
             if (!GeoMath.valid(lat, lon)) {
@@ -1148,10 +1154,10 @@ public final class SimulationService extends Service {
         manager.createNotificationChannel(channel);
     }
 
-    private void ensureForeground(String text) {
+    private void ensureForeground(String text, int foregroundType) {
         Notification notification = buildNotification(text);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            startForeground(NOTIFICATION_ID, notification, foregroundType);
         } else {
             startForeground(NOTIFICATION_ID, notification);
         }

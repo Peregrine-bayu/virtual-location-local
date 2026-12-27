@@ -102,16 +102,6 @@ final class IslandOverlay extends View {
         layoutParams.x = 0;
         layoutParams.y = statusBarHeight() + dp(6);
         layoutParams.setTitle("Virtual Location Island");
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                if (windowManager.isCrossWindowBlurEnabled()) {
-                    layoutParams.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-                    layoutParams.setBlurBehindRadius(dp(20));
-                }
-            } catch (Throwable ignored) {
-                // Blur is optional; the capsule remains legible on solid fallback color.
-            }
-        }
         try {
             windowManager.addView(this, layoutParams);
             shown = true;

@@ -77,6 +77,12 @@ input:focus-visible {
   outline-offset: 2px;
 }
 
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration {
+  display: none;
+  -webkit-appearance: none;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -3213,6 +3219,16 @@ input[type="range"] {
   color: var(--ios-secondary);
   font-size: 13px;
   font-weight: 400;
+}
+
+#deviceProviders {
+  overflow: visible;
+  max-width: 72%;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-align: right;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 /* Modal sheets */

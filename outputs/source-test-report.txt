@@ -3,13 +3,22 @@ PASS legacy auto-resume path is removed
 PASS manifest exposes the quick-settings tile service
 PASS tile service is protected by the platform tile permission
 PASS tile is declared as an active toggle
-PASS tile routes Android 11+ starts through the transparent foreground bridge
+PASS tile keeps a transparent foreground bridge for older Android releases
 PASS transparent bridge starts the last fixed point from a TOP activity
 PASS second tile tap stops the active service without background FGS abuse
 PASS tile checks prerequisites before opening setup
+PASS simulation service declares a dedicated special-use foreground type
+PASS Android 14+ tile starts directly while older systems keep the transparent bridge
+PASS tile refreshes its active state after start and stop
+PASS service requests special-use foreground type on Android 14+
+PASS IME insets keep search results and sheets above the keyboard
+PASS floating capsule no longer requests full-screen system blur
+PASS search field hides the duplicate native clear affordance
+PASS update checks release busy state on every direct/fallback path
+PASS Settings and Diagnostics auto-refresh stale update metadata
 PASS Android 12+ splash uses the compact layer without an icon badge
 PASS splash mark matches Google Maps' 72dp product-logo footprint
 PASS splash has white and night neutral surfaces with dedicated marks
 PASS adaptive launcher icon separates full-bleed background and compact mark
 PASS launcher mark stays at Google Maps-like safe-zone proportions
-SourceRegressionHarness: 14 checks passed
+SourceRegressionHarness: 23 checks passed

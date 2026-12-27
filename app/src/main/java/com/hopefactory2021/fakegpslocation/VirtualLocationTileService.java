@@ -4,6 +4,8 @@ import android.app.PendingIntent;
 import android.content.Intent;
 import android.graphics.drawable.Icon;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 import android.util.Log;
@@ -16,6 +18,10 @@ import java.util.Locale;
 public final class VirtualLocationTileService extends TileService {
     private static final String TAG = "VirtualLocationTile";
     private static final int OPEN_REQUEST_CODE = 4201;
+    private static final long TILE_REFRESH_DELAY_MS = 250L;
+    private static final long TILE_REFRESH_FALLBACK_MS = 900L;
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     @Override
     public void onTileAdded() {
@@ -56,6 +62,7 @@ public final class VirtualLocationTileService extends TileService {
                 sendServiceAction(new Intent(this, SimulationService.class)
                         .setAction(SimulationService.ACTION_STOP));
             }
+            scheduleTileRefresh();
             return;
         }
         JSONArray blockers = SimulationService.missingStartBlockers(this);
@@ -74,8 +81,22 @@ public final class VirtualLocationTileService extends TileService {
             launchActivity(MainActivity.class, false);
             return;
         }
-        // Android 11+ rejects a background-started location FGS. TileLaunchActivity is
-        // transparent and grants the brief TOP state required by Android 14/15/16/17.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            Intent start = new Intent(this, SimulationService.class)
+                    .setAction(SimulationService.ACTION_START_FIXED_TILE)
+                    .putExtra(SimulationService.EXTRA_LAT, lat)
+                    .putExtra(SimulationService.EXTRA_LON, lon)
+                    .putExtra(SimulationService.EXTRA_LABEL, place.optString("label", ""))
+                    .putExtra(SimulationService.EXTRA_ADDRESS, place.optString("address", ""));
+            try {
+                startForegroundService(start);
+                scheduleTileRefresh();
+                return;
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Direct tile FGS failed; falling back to transparent bridge", error);
+            }
+        }
+        // Android 11-13 reject background location FGS; the transparent bridge supplies TOP.
         launchActivity(TileLaunchActivity.class, false);
     }
 
@@ -125,12 +146,18 @@ public final class VirtualLocationTileService extends TileService {
                 AppRepository.getSimulation(this));
     }
 
+    private void scheduleTileRefresh() {
+        mainHandler.removeCallbacksAndMessages(null);
+        mainHandler.postDelayed(this::updateTile, TILE_REFRESH_DELAY_MS);
+        mainHandler.postDelayed(this::updateTile, TILE_REFRESH_FALLBACK_MS);
+    }
+
     private void updateTile() {
         Tile tile = getQsTile();
         if (tile == null) {
             return;
         }
-        boolean running = SimulationService.isSimulationServiceRunning(this);
+        boolean running = SimulationService.getState(this).optBoolean("running", false);
         JSONArray blockers = SimulationService.missingStartBlockers(this);
         JSONObject place = lastPlace();
         Log.d(TAG, "update tile running=" + running + " blockers=" + blockers.length());

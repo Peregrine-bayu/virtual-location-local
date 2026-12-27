@@ -219,6 +219,7 @@ public final class MainActivity extends Activity {
             int bottom;
             int left;
             int right;
+            int imeBottom = 0;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Insets bars = insets.getInsets(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -226,15 +227,21 @@ public final class MainActivity extends Activity {
                 bottom = bars.bottom;
                 left = bars.left;
                 right = bars.right;
+                imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom;
             } else {
                 top = insets.getSystemWindowInsetTop();
                 bottom = insets.getSystemWindowInsetBottom();
                 left = insets.getSystemWindowInsetLeft();
                 right = insets.getSystemWindowInsetRight();
             }
+            // With edge-to-edge enabled, the IME is delivered as an inset rather than
+            // resizing the decor view automatically. Shrink the WebView surface so focused
+            // inputs and bottom sheets remain visible above the keyboard.
+            view.setPadding(0, 0, 0, imeBottom);
+            int webBottom = imeBottom > bottom ? 0 : bottom;
             float density = getResources().getDisplayMetrics().density;
             callJs("window.VLNative && window.VLNative.setSafeArea("
-                    + (top / density) + "," + (bottom / density) + ","
+                    + (top / density) + "," + (webBottom / density) + ","
                     + (left / density) + "," + (right / density) + ")");
             return insets;
         });

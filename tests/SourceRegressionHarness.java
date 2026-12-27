@@ -13,7 +13,12 @@ public final class SourceRegressionHarness {
         String main = read("app/src/main/java/com/hopefactory2021/fakegpslocation/MainActivity.java");
         String manifest = read("app/src/main/AndroidManifest.xml");
         String tile = read("app/src/main/java/com/hopefactory2021/fakegpslocation/VirtualLocationTileService.java");
+        String simulation = read("app/src/main/java/com/hopefactory2021/fakegpslocation/SimulationService.java");
+        String updateManager = read("app/src/main/java/com/hopefactory2021/fakegpslocation/UpdateManager.java");
+        String island = read("app/src/main/java/com/hopefactory2021/fakegpslocation/IslandOverlay.java");
         String launch = read("app/src/main/java/com/hopefactory2021/fakegpslocation/TileLaunchActivity.java");
+        String appJs = read("app/src/main/assets/map/app.js");
+        String styles = read("app/src/main/assets/map/styles.css");
         String splashStyle = read("app/src/main/res/values-v31/styles.xml");
         String splashLayer = read("app/src/main/res/drawable/launch_background.xml");
         String splashColors = read("app/src/main/res/values/colors.xml");
@@ -34,13 +39,40 @@ public final class SourceRegressionHarness {
                         && manifest.contains("android.service.quicksettings.TOGGLEABLE_TILE"),
                 "tile is declared as an active toggle");
         check(tile.contains("TileLaunchActivity.class") && tile.contains("ACTION_STOP"),
-                "tile routes Android 11+ starts through the transparent foreground bridge");
+                "tile keeps a transparent foreground bridge for older Android releases");
         check(launch.contains("ACTION_START_FIXED") && launch.contains("startForegroundService"),
                 "transparent bridge starts the last fixed point from a TOP activity");
         check(tile.contains("requestStopFromTile"),
                 "second tile tap stops the active service without background FGS abuse");
         check(tile.contains("missingStartBlockers") && tile.contains("MainActivity.class"),
                 "tile checks prerequisites before opening setup");
+        check(manifest.contains("FOREGROUND_SERVICE_SPECIAL_USE")
+                        && manifest.contains("android:foregroundServiceType=\"location|specialUse\"")
+                        && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"),
+                "simulation service declares a dedicated special-use foreground type");
+        check(tile.contains("ACTION_START_FIXED_TILE")
+                        && tile.contains("startForegroundService(start)")
+                        && tile.contains("TileLaunchActivity.class"),
+                "Android 14+ tile starts directly while older systems keep the transparent bridge");
+        check(tile.contains("scheduleTileRefresh")
+                        && tile.contains("SimulationService.getState(this).optBoolean(\"running\", false)"),
+                "tile refreshes its active state after start and stop");
+        check(simulation.contains("FOREGROUND_SERVICE_TYPE_SPECIAL_USE"),
+                "service requests special-use foreground type on Android 14+");
+        check(main.contains("WindowInsets.Type.ime()") && main.contains("view.setPadding"),
+                "IME insets keep search results and sheets above the keyboard");
+        check(!island.contains("FLAG_BLUR_BEHIND") && !island.contains("setBlurBehindRadius"),
+                "floating capsule no longer requests full-screen system blur");
+        check(styles.contains("::-webkit-search-cancel-button"),
+                "search field hides the duplicate native clear affordance");
+        check(updateManager.contains("try {\n                try {\n                    JSONObject result = fetchDirectManifest")
+                        && updateManager.contains("} finally {\n                checking = false;"),
+                "update checks release busy state on every direct/fallback path");
+        check(appJs.contains("function maybeAutoRefreshUpdates()")
+                        && appJs.contains("openSettings()")
+                        && appJs.contains("setTimeout(maybeAutoRefreshUpdates, 220)")
+                        && appJs.contains("setTimeout(maybeAutoRefreshUpdates, 260)"),
+                "Settings and Diagnostics auto-refresh stale update metadata");
         check(splashStyle.contains("windowSplashScreenAnimatedIcon\">@drawable/launch_background")
                         && !splashStyle.contains("windowSplashScreenIconBackgroundColor"),
                 "Android 12+ splash uses the compact layer without an icon badge");

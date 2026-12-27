@@ -487,7 +487,7 @@
       serviceRunning: 'Service running',
       serviceStopped: 'Service stopped',
       permLocationDetail: 'ACCESS_FINE_LOCATION',
-      permMockDetail: 'Selected under Developer options',
+      permMockDetail: 'Developer options · mock-location app',
       switchDetail: 'LocationManager master switch',
       devDetail: 'Used to choose the mock location app',
       notifDetail: 'Foreground service status notification',
@@ -1780,6 +1780,19 @@
     setTimeout(() => refreshState(false), 3200);
   }
 
+  function maybeAutoRefreshUpdates() {
+    const updateState = ui.state && ui.state.update ? ui.state.update : {};
+    const status = String(updateState.status || 'idle');
+    if (status === 'checking' || status === 'downloading') {
+      return;
+    }
+    const checkedAt = Number(updateState.checkedAt || 0);
+    const maxAge = status === 'error' ? 30000 : 10 * 60 * 1000;
+    if (!checkedAt || Date.now() - checkedAt > maxAge) {
+      refreshUpdates(true);
+    }
+  }
+
   function handleUpdateAction() {
     if (!bridge) {
       return;
@@ -2421,6 +2434,7 @@
   function openSettings() {
     renderSettingsControls();
     openSheet('settingsSheet');
+    setTimeout(maybeAutoRefreshUpdates, 220);
   }
 
   function openSheet(id) {
@@ -2688,15 +2702,7 @@
       clearTimeout(ui.toastTimer);
       $('toast').classList.remove('show');
       $('diagnosticsToast').hidden = true;
-      const updateState = ui.state && ui.state.update ? ui.state.update : {};
-      const checkedAt = Number(updateState.checkedAt || 0);
-      const stale = !checkedAt || Date.now() - checkedAt > 10 * 60 * 1000;
-      if (!ui.updateAutoChecked && stale
-          && updateState.status !== 'checking'
-          && updateState.status !== 'downloading') {
-        ui.updateAutoChecked = true;
-        setTimeout(() => refreshUpdates(true), 260);
-      }
+      setTimeout(maybeAutoRefreshUpdates, 260);
     }
     document.body.setAttribute('data-tab', next);
     $('locationPanel').hidden = next !== 'map';

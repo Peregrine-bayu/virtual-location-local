@@ -1,13 +1,13 @@
-# Virtual Location Local 3.0
+# Virtual Location Local 3.1
 
 面向 Android 的无 Root 虚拟定位与跨系统胶囊测试工具。工程按用户给定的包名和版本号构建，不依赖 Gradle、Google Play Services、广告、计费或第三方定位 SDK。
 
 - 包名：`com.hopefactory2021.fakegpslocation`
-- versionCode：`20261236`
-- versionName：`Local 3.0`
+- versionCode：`20261237`
+- versionName：`Local 3.1`
 - minSdk：23
-- targetSdk：35
-- 产物：[outputs/VirtualLocationLocal-3.0-refined.apk](outputs/VirtualLocationLocal-3.0-refined.apk)
+- targetSdk：37
+- 产物：[outputs/VirtualLocationLocal-3.1-refined.apk](outputs/VirtualLocationLocal-3.1-refined.apk)
 - GitHub：<https://github.com/Peregrine-bayu/virtual-location-local>
 
 ## 功能
@@ -17,6 +17,8 @@
 - 收藏、最近位置、路线保存和本地 JSON 导出
 - 固定位置、直线/道路路线、循环路线、速度控制
 - 持续前台服务、provider 注入校验、进程被杀后的粘性恢复
+- 定位引擎使用 generation 隔离的 Handler 任务、并发安全 Provider 列表和 Provider 锁；
+  停止/重启/销毁时不会因 handler 置空或旧 tick 回写而崩溃或污染状态
 - 打开应用不再自动启动定位；被系统中断时显示 Paused，必须由用户点击开始
 - Android 7.0+ Quick Settings 磁贴：Android 13+ 设置页一键请求添加，旧版在快捷设置
   编辑页手动添加；磁贴直接使用上次选定位置，点按启动、再点停止，正常退出任务或划掉
@@ -38,11 +40,15 @@
 - 统一 Island Provider：Android 16+ 标准 Live Updates →顶部悬浮胶囊→常驻通知自动降级
 - 跨机型顶部悬浮胶囊支持展开、半透明玻璃材质、固定位置/路线进度和停止自动清理；
   不再申请跨窗口系统模糊，避免荣耀等机型把整张桌面背景一起虚化
-- 可选 Shizuku 13.1.5（UID 2000）一键配置模拟位置、权限、悬浮窗与电池白名单
+- 可选 Shizuku 13.1.5 API 客户端（兼容手机上的 Shizuku 13.6.0，UID 2000）一键配置
+  模拟位置、权限、悬浮窗、Promoted Live Updates 与电池白名单；Android 11+ 声明 Shizuku /
+  Dhizuku 包可见性并支持启动 Shizuku 管理器
 - 全权限层级内置：普通授权、Shizuku/ADB、Device Owner/Profile Owner/Dhizuku、
   Root（Magisk / KernelSU / APatch）固定白名单配置
 - 全量本地诊断快照：设备/系统、SoC/ABI、显示/字号、内存/存储、电池、网络、
   Provider 库存、权限与签名信息；不采集个人内容或设备唯一标识，不上传云端
+- 周期状态轮询复用 12 秒诊断快照，显式刷新强制采集；不再轮询废弃的
+  `ActivityManager.getRunningServices()`，降低 WebView 桥与系统服务开销
 - 定位注入稳定性：OEM Provider 自动发现、瞬时失败重注册、最多 5 次退避重试和恢复记录
 - 诊断页展示当前胶囊策略、承载 Provider、配置通道、Shizuku 状态与选择原因
 - 内置 GitHub 更新键：读取最新 Release 的 `update.json`，下载 APK 并强制校验 SHA-256
@@ -50,10 +56,14 @@
   都会释放 busy 状态；诊断卡与设置页均有独立刷新键，打开设置或进入诊断页时自动刷新过期/失败状态
 - 真机全链路回归：快捷磁贴启动/停止与状态同步、IME 顶起搜索和 Sheet、清除按钮去重、
   诊断 Provider 完整换行、通知模式及停止操作、浮窗无全屏误模糊
+- Android 17 / API 37 构建：`compileSdk 37`、`targetSdk 37`、`build-tools 37.0.0`；
+  接入 `OnBackInvokedCallback` 预测返回，同时保留旧系统 `onBackPressed` 回退
+- 前端竞态修复：公里/英里切换不再破坏路线 canonical speed；延迟返回的反向地理编码
+  不会覆盖更新的搜索选择；缩放按钮使用正确本地化无障碍名称
 
 ## 构建
 
-需要 Android SDK 的 `android-35` 平台和 `build-tools/35.0.0`。默认从
+需要 Android SDK 的 `android-37.0` 平台和 `build-tools/37.0.0`。默认从
 `/home/spectre/.android-sdk-dshlink` 读取，也可通过 `ANDROID_SDK_ROOT` 覆盖：
 
 ```bash
@@ -80,12 +90,12 @@ DEBUGGABLE=1 ./tools/build.sh
 ./tools/build.sh
 
 # 3. 提交版本并推送匹配的 Tag
-git tag v3.0.20261236
+git tag v3.1.20261237
 git push origin main
-git push origin v3.0.20261236
+git push origin v3.1.20261237
 ```
 
-`.github/workflows/release.yml` 会安装 Android 35 SDK、运行纯 Java 回归、使用仓库
+`.github/workflows/release.yml` 会安装 Android 37 SDK、运行纯 Java 回归、使用仓库
 Secrets 恢复更新签名密钥、构建 APK/`update.json`/SHA-256，并创建或更新 GitHub Release。
 应用内“检查更新”会读取最新公开 Release；下载完成并校验 SHA-256 后才允许打开系统安装器。
 
@@ -102,23 +112,23 @@ Secrets 恢复更新签名密钥、构建 APK/`update.json`/SHA-256，并创建�
 # 地理与路线算法
 mkdir -p work/test-classes
 javac --release 8 -Xlint:-options \
-  -cp /home/spectre/.android-sdk-dshlink/platforms/android-35/android.jar \
+  -cp /home/spectre/.android-sdk-dshlink/platforms/android-37.0/android.jar \
   -d work/test-classes \
   app/src/main/java/com/hopefactory2021/fakegpslocation/GeoMath.java \
   tests/GeoMathHarness.java
-java -cp work/test-classes:/home/spectre/.android-sdk-dshlink/platforms/android-35/android.jar \
+java -cp work/test-classes:/home/spectre/.android-sdk-dshlink/platforms/android-37.0/android.jar \
   com.hopefactory2021.fakegpslocation.GeoMathHarness
 
 # 跨系统 Island Provider 决策
 mkdir -p work/test-capability-classes
 javac --release 8 -Xlint:-options \
-  -cp /home/spectre/.android-sdk-dshlink/platforms/android-35/android.jar:tests/libs/json-20240303.jar \
+  -cp /home/spectre/.android-sdk-dshlink/platforms/android-37.0/android.jar:tests/libs/json-20240303.jar \
   -d work/test-capability-classes \
   app/src/main/java/com/hopefactory2021/fakegpslocation/CapabilityManager.java \
   app/src/main/java/com/hopefactory2021/fakegpslocation/AppRepository.java \
   app/src/main/java/com/hopefactory2021/fakegpslocation/GeoMath.java \
   tests/CapabilityHarness.java
-java -cp work/test-capability-classes:tests/libs/json-20240303.jar:/home/spectre/.android-sdk-dshlink/platforms/android-35/android.jar \
+java -cp work/test-capability-classes:tests/libs/json-20240303.jar:/home/spectre/.android-sdk-dshlink/platforms/android-37.0/android.jar \
   com.hopefactory2021.fakegpslocation.CapabilityHarness
 
 # 启动边界、快捷磁贴与 Manifest 回归
@@ -155,9 +165,11 @@ node work/ui-test/ui-smoke.mjs
 - `tools/generate_icons.py`：从母版生成全部 Android/Web 图标与单色通知遮罩
 - `app/libs/shizuku/`：本地化的 Shizuku 13.1.5 官方 API/Provider 与 MIT 许可
 - `tools/build.sh`：无 Gradle 的可重复构建脚本
-- `work/ui-test/ui-smoke.mjs`：76 项 UI 交互回归（含 Quick Settings 添加链、缺失条件
+- `work/ui-test/ui-smoke.mjs`：81 项 UI 交互回归（含 Quick Settings 添加链、缺失条件
   自动弹出配置 Sheet、独立更新刷新键、设备快照、Shizuku/Root 双通道、Provider 库存、
-  品牌位、胶囊弹簧和 320 px 小屏）
+  单位切换、延迟反查竞态、品牌位、胶囊弹簧和 320 px 小屏）
+- `tests/SourceRegressionHarness.java`：35 项 Android 17 / Shizuku / 引擎生命周期 /
+  前端缺陷源码回归
 - `.github/workflows/release.yml`：Tag 驱动的签名构建与 GitHub Release 发布
 
 详细手机基线、旧版缺陷、翻新方案与 Android 运行时验收见

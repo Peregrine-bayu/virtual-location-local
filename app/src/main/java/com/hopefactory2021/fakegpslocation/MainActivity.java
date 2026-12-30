@@ -32,6 +32,8 @@ import android.view.Window;
 import android.view.WindowInsetsController;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -65,6 +67,7 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_LOCATION_PERMISSION = 5001;
     private static final int REQUEST_NOTIFICATION_PERMISSION = 5002;
     private static final String PROMPT_PREFS = "permission_prompt_state";
+    private static final long DIAGNOSTICS_CACHE_MS = 12000L;
     static final String EXTRA_OPEN_REQUIREMENTS =
             "com.hopefactory2021.fakegpslocation.extra.OPEN_REQUIREMENTS";
 
@@ -75,6 +78,9 @@ public final class MainActivity extends Activity {
     private int pendingNotificationRefresh;
     private boolean openRequirementsWhenReady;
     private volatile boolean tileAddRequestPending;
+    private volatile JSONObject diagnosticsCache;
+    private volatile long diagnosticsCacheAt;
+    private Object backCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -82,9 +88,10 @@ public final class MainActivity extends Activity {
         openRequirementsWhenReady = getIntent() != null
                 && getIntent().getBooleanExtra(EXTRA_OPEN_REQUIREMENTS, false);
         configureEdgeToEdge();
+        registerBackCallback();
         mainHandler = new Handler(Looper.getMainLooper());
         networkExecutor = Executors.newFixedThreadPool(2);
-        ShizukuController.attach(() -> mainHandler.post(this::notifyNativeState));
+        ShizukuController.attach(this, () -> mainHandler.post(this::notifyNativeState));
         webView = createWebView();
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(launchSurfaceColor());
@@ -117,6 +124,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        unregisterBackCallback();
         ShizukuController.detach();
         if (networkExecutor != null) {
             networkExecutor.shutdownNow();
@@ -132,8 +140,12 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        handleBackRequested();
+    }
+
+    private void handleBackRequested() {
         if (webView == null || !pageLoaded) {
-            super.onBackPressed();
+            finish();
             return;
         }
         webView.evaluateJavascript(
@@ -143,6 +155,27 @@ public final class MainActivity extends Activity {
                         finish();
                     }
                 });
+    }
+
+    private void registerBackCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return;
+        }
+        OnBackInvokedCallback callback = this::handleBackRequested;
+        backCallback = callback;
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+    }
+
+    private void unregisterBackCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return;
+        }
+        if (backCallback instanceof OnBackInvokedCallback) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                    (OnBackInvokedCallback) backCallback);
+        }
+        backCallback = null;
     }
 
     @Override
@@ -386,11 +419,18 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private JSONObject buildState() {
+    private JSONObject buildState(boolean fresh) {
         JSONObject state = new JSONObject();
         JSONObject data = AppRepository.getData(this);
         JSONObject simulation = SimulationService.getState(this);
         JSONArray blockers = SimulationService.missingStartBlockers(this);
+        long now = System.currentTimeMillis();
+        JSONObject diagnostics = diagnosticsCache;
+        if (fresh || diagnostics == null || now - diagnosticsCacheAt >= DIAGNOSTICS_CACHE_MS) {
+            diagnostics = DeviceDiagnostics.collect(this);
+            diagnosticsCache = diagnostics;
+            diagnosticsCacheAt = now;
+        }
         PackageInfo packageInfo = null;
         try {
             packageInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
@@ -401,7 +441,7 @@ public final class MainActivity extends Activity {
             state.put("simulation", simulation);
             state.put("blockers", blockers);
             state.put("environment", environmentState());
-            state.put("diagnostics", DeviceDiagnostics.collect(this));
+            state.put("diagnostics", diagnostics);
             state.put("update", UpdateManager.getState(this));
             state.put("versionName", packageInfo == null || packageInfo.versionName == null
                     ? "" : packageInfo.versionName);
@@ -409,7 +449,7 @@ public final class MainActivity extends Activity {
                     : Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                     ? packageInfo.getLongVersionCode() : packageInfo.versionCode);
             state.put("packageName", getPackageName());
-            state.put("now", System.currentTimeMillis());
+            state.put("now", now);
         } catch (JSONException ignored) {
         }
         return state;
@@ -753,7 +793,7 @@ public final class MainActivity extends Activity {
         connection.setConnectTimeout(3500);
         connection.setReadTimeout(5000);
         connection.setRequestProperty("User-Agent",
-                "VirtualLocationLocal/2.2 (Android; " + getPackageName() + ")");
+                "VirtualLocationLocal (Android; " + getPackageName() + ")");
         connection.setRequestProperty("Accept", "application/json");
         connection.setInstanceFollowRedirects(true);
         try {
@@ -862,7 +902,12 @@ public final class MainActivity extends Activity {
     private final class NativeBridge {
         @JavascriptInterface
         public String getStateJson() {
-            return buildState().toString();
+            return buildState(false).toString();
+        }
+
+        @JavascriptInterface
+        public String getStateJsonFresh() {
+            return buildState(true).toString();
         }
 
         @JavascriptInterface

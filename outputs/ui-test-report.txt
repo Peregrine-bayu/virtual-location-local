@@ -1,15 +1,16 @@
 PASS initial runtime has no page/console errors ()
 PASS selected location renders
 PASS system English locale renders automatically
+PASS zoom controls expose correct localized names
 PASS custom brand mark renders in app chrome
 PASS mobile viewport has no horizontal overflow
 PASS location panel stays above bottom navigation {"panelBottom":766,"navTop":774,"topBottom":54,"searchTop":60,"panelWidth":390,"viewportWidth":390}
 PASS search bar stays below top bar
 PASS capsule indicator uses natural settle timing
-PASS capsule stretches and drives icon proximity continuously {"stretch":1.0204,"compress":0.9868,"energy":0.3135,"shift":"4.0px","highlight":0.168069,"proximities":[0.5,0.5,0]}
+PASS capsule stretches and drives icon proximity continuously {"stretch":1.0205,"compress":0.9867,"energy":0.3156,"shift":"4.0px","highlight":0.168637,"proximities":[0.5,0.5,0]}
 PASS capsule directional highlight follows drag velocity
 PASS capsule enters drag state
-PASS capsule release uses inertial spring while navigation shell stays stable {"springing":true,"navAnimation":"none","energy":0.0283,"transform":"translate3d(115.951px, 0px, 0px) scale3d(1.0018, 0.9988, 1)"}
+PASS capsule release uses inertial spring while navigation shell stays stable {"springing":true,"navAnimation":"none","energy":0.0299,"transform":"translate3d(116.029px, 0px, 0px) scale3d(1.0019, 0.9987, 1)"}
 PASS capsule inertial spring settles without lingering motion
 PASS dragging capsule selects the nearest tab
 PASS capsule selection emits tactile feedback
@@ -19,9 +20,12 @@ PASS favorite visual state updates
 PASS coordinate search returns a result
 PASS search result updates latitude
 PASS search result updates longitude
+PASS late reverse geocode cannot overwrite a newer search selection
 PASS route panel becomes visible
 PASS map tap adds route waypoint
 PASS route markers render
+PASS unit switch converts route speed display without corrupting canonical speed
+PASS switching distance units back preserves the route speed
 PASS speed slider updates canonical speed
 PASS route start updates global status
 PASS route progress strip appears
@@ -47,6 +51,7 @@ PASS stopped ready state renders in diagnostics
 PASS elevated setup exposes Shizuku action
 PASS Shizuku action invokes native elevated setup
 PASS Shizuku setup reports inline diagnostic feedback
+PASS Shizuku configuring state is shown before setup completes
 PASS root tier is offered when Shizuku is unavailable
 PASS root action invokes the whitelisted native setup
 PASS blocked start opens requirements sheet
@@ -75,4 +80,4 @@ PASS 320 px viewport has no horizontal overflow
 PASS short sheet pull springs back to rest
 PASS full sheet pull follows gesture and dismisses
 
-UI smoke: 76 checks passed
+UI smoke: 81 checks passed

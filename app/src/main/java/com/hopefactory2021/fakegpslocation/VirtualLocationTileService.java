@@ -38,6 +38,12 @@ public final class VirtualLocationTileService extends TileService {
     }
 
     @Override
+    public void onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
+    @Override
     public void onStartListening() {
         super.onStartListening();
         QuickTileState.setAdded(this, true);

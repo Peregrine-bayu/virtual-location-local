@@ -27,27 +27,30 @@ final class ShizukuApi24 {
     private static final String MANAGER_PACKAGE = "moe.shizuku.privileged.api";
     private static final String SETUP_PREFS = "shizuku_setup_state";
     private static final int COMMAND_TIMEOUT_MS = 9000;
+    private static final int API_LEVEL_PROMOTED_NOTIFICATIONS = 36;
 
     private static ShizukuController.StateListener stateListener;
     private static Shizuku.OnRequestPermissionResultListener permissionListener;
     private static Context attachedContext;
+    private static volatile boolean setupRunning;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private ShizukuApi24() {
     }
 
-    static void attach(ShizukuController.StateListener listener) {
+    static void attach(Context context, ShizukuController.StateListener listener) {
         stateListener = listener;
+        attachedContext = context == null ? null : context.getApplicationContext();
         if (permissionListener == null) {
             permissionListener = (requestCode, grantResult) -> {
                 if (requestCode != REQUEST_CODE || attachedContext == null) {
                     return;
                 }
-                Context context = attachedContext.getApplicationContext();
+                Context appContext = attachedContext.getApplicationContext();
                 if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                    executeSetupAsync(context);
+                    executeSetupAsync(appContext);
                 } else {
-                    recordResult(context, "shizuku_permission_denied", false,
+                    recordResult(appContext, "shizuku_permission_denied", false,
                             "Authorization was denied in Shizuku");
                     notifyChanged();
                 }
@@ -98,6 +101,7 @@ final class ShizukuApi24 {
         put(out, "installed", installed);
         put(out, "running", running);
         put(out, "permissionGranted", permissionGranted);
+        put(out, "busy", setupRunning);
         put(out, "uid", uid);
         put(out, "adbIdentity", uid == 2000);
         put(out, "rootIdentity", uid == 0);
@@ -138,16 +142,24 @@ final class ShizukuApi24 {
     }
 
     private static void executeSetupAsync(Context context) {
+        if (setupRunning) {
+            return;
+        }
+        setupRunning = true;
         Context appContext = context.getApplicationContext();
-        recordResult(appContext, "shizuku_configuring", true, "Applying shell permissions");
+        recordResult(appContext, "shizuku_configuring", false, "Applying shell permissions");
         notifyChanged();
         new Thread(() -> {
-            JSONObject result = executeSetup(appContext);
-            recordResult(appContext,
-                    result.optString("code", "shizuku_setup_failed"),
-                    result.optBoolean("accepted", false),
-                    result.optString("detail", ""));
-            notifyChanged();
+            try {
+                JSONObject result = executeSetup(appContext);
+                recordResult(appContext,
+                        result.optString("code", "shizuku_setup_failed"),
+                        result.optBoolean("accepted", false),
+                        result.optString("detail", ""));
+            } finally {
+                setupRunning = false;
+                notifyChanged();
+            }
         }, "virtual-location-shizuku").start();
     }
 
@@ -172,6 +184,14 @@ final class ShizukuApi24 {
             commands.add("pm grant " + pkg + " android.permission.ACCESS_COARSE_LOCATION");
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 commands.add("pm grant " + pkg + " android.permission.POST_NOTIFICATIONS");
+            }
+            if (Build.VERSION.SDK_INT >= API_LEVEL_PROMOTED_NOTIFICATIONS) {
+                if (context.checkSelfPermission("android.permission.POST_PROMOTED_NOTIFICATIONS")
+                        != PackageManager.PERMISSION_GRANTED) {
+                    commands.add("pm grant " + pkg
+                            + " android.permission.POST_PROMOTED_NOTIFICATIONS");
+                }
+                commands.add("appops set " + pkg + " POST_PROMOTED_NOTIFICATIONS allow");
             }
             commands.add("appops set " + pkg + " android:mock_location allow");
             commands.add("appops set " + pkg + " SYSTEM_ALERT_WINDOW allow");

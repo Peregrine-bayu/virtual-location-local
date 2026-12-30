@@ -3,8 +3,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SDK="${ANDROID_SDK_ROOT:-/home/spectre/.android-sdk-dshlink}"
-BUILD_TOOLS="${ANDROID_BUILD_TOOLS:-$SDK/build-tools/35.0.0}"
-ANDROID_JAR="${ANDROID_JAR:-$SDK/platforms/android-35/android.jar}"
+BUILD_TOOLS="${ANDROID_BUILD_TOOLS:-$SDK/build-tools/37.0.0}"
+ANDROID_JAR="${ANDROID_JAR:-$SDK/platforms/android-37.0/android.jar}"
 BUILD="$ROOT/work/build"
 DIST="$ROOT/outputs"
 APP="$ROOT/app/src/main"
@@ -59,7 +59,7 @@ fi
   --java "$BUILD/gen" \
   -A "$APP/assets" \
   --min-sdk-version 23 \
-  --target-sdk-version 35 \
+  --target-sdk-version 37 \
   --version-code "$VERSION_CODE" \
   --version-name "$VERSION_NAME" \
   --auto-add-overlay \

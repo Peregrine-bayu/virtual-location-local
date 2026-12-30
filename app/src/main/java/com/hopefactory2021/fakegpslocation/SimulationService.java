@@ -1,6 +1,5 @@
 package com.hopefactory2021.fakegpslocation;
 
-import android.app.ActivityManager;
 import android.app.AppOpsManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -34,6 +33,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class SimulationService extends Service {
@@ -63,16 +63,19 @@ public final class SimulationService extends Service {
     private static final String[] PROVIDER_ORDER = {"gps", "fused", "network"};
 
     private static final Object STATE_LOCK = new Object();
+    private final Object PROVIDER_LOCK = new Object();
     private static volatile boolean processAlive;
     private static volatile SimulationService activeInstance;
     private static volatile JSONObject runtimeState;
     private static final AtomicLong STATE_VERSION = new AtomicLong();
 
     private HandlerThread engineThread;
-    private Handler engineHandler;
-    private Handler mainHandler;
+    private volatile Handler engineHandler;
+    private volatile Handler mainHandler;
     private LocationManager locationManager;
-    private final List<String> activeProviders = new ArrayList<>();
+    private final List<String> activeProviders = new CopyOnWriteArrayList<>();
+    private final AtomicLong runGeneration = new AtomicLong();
+    private final AtomicLong joystickTickSequence = new AtomicLong();
 
     private final JSONObject state = AppRepository.defaultSimulation();
     private double[][] routePoints = new double[0][0];
@@ -82,8 +85,8 @@ public final class SimulationService extends Service {
     private long startedElapsed;
     private boolean routeCompleted;
     private int tickCount;
-    private boolean running;
-    private boolean stopRequested;
+    private volatile boolean running;
+    private volatile boolean stopRequested;
     private volatile double joystickNx;
     private volatile double joystickNy;
     private volatile double joystickPower;
@@ -98,112 +101,134 @@ public final class SimulationService extends Service {
     private int recoveryCount;
     private String lastTileRefreshSignature = "";
 
-    private final Runnable normalTick = new Runnable() {
-        @Override
-        public void run() {
-            if (!running || engineHandler == null) {
-                return;
-            }
-            try {
-                advanceRouteIfNeeded();
-                if (activeProviders.isEmpty()) {
-                    setupTestProviders();
-                }
-                injectCurrentLocation(Math.min(tickCount + 1, 4));
-                consecutiveInjectionFailures = 0;
-                tickCount++;
-                publishRuntime(false);
-                if (tickCount % 2 == 1) {
-                    updateNotification();
-                    persistState();
-                }
-            } catch (Throwable error) {
-                consecutiveInjectionFailures += 1;
-                String detail = error.getClass().getSimpleName() + ": " + safeMessage(error);
-                if (consecutiveInjectionFailures < 5 && running) {
-                    Log.w(TAG, "transient injection failure "
-                            + consecutiveInjectionFailures + "/5: " + detail);
-                    rebuildTestProviders();
-                    recoveryCount += 1;
-                    synchronized (STATE_LOCK) {
-                        put(state, "providers", new JSONArray(activeProviders));
-                        put(state, "verification", "pending");
-                        put(state, "verificationDetail",
-                                "Recovering mock providers · attempt "
-                                        + consecutiveInjectionFailures + "/5");
-                        put(state, "recoveryAttempts", recoveryCount);
-                        put(state, "lastRecoveryAt", System.currentTimeMillis());
-                        put(state, "updatedAt", System.currentTimeMillis());
-                    }
-                    publishRuntime(false);
-                    updateNotification();
-                    if (engineHandler != null) {
-                        engineHandler.postDelayed(this,
-                                Math.min(2500L, 1000L + consecutiveInjectionFailures * 250L));
-                    }
-                    return;
-                }
-                failRunning(activeProviders.isEmpty() ? "no_mock_provider" : "injection_failed",
-                        detail);
-                return;
-            }
-            engineHandler.postDelayed(this, TICK_MS);
+    private void postNormalTick(long generation, long delayMs) {
+        Handler handler = engineHandler;
+        if (handler == null || !running || stopRequested
+                || generation != runGeneration.get()) {
+            return;
         }
-    };
+        handler.postDelayed(() -> runNormalTick(generation), Math.max(0L, delayMs));
+    }
 
-    private final Runnable joystickTick = new Runnable() {
-        @Override
-        public void run() {
-            if (!running || engineHandler == null || !isFixedMode() || joystickPower <= 0.0) {
+    private void runNormalTick(long generation) {
+        Handler handler = engineHandler;
+        if (handler == null || !running || stopRequested
+                || generation != runGeneration.get()) {
+            return;
+        }
+        try {
+            advanceRouteIfNeeded(generation);
+            if (!running || stopRequested || generation != runGeneration.get()) {
                 return;
             }
-            long now = SystemClock.elapsedRealtime();
-            double dt = lastJoystickStepElapsed == 0L
-                    ? JOYSTICK_STEP_MS / 1000.0
-                    : Math.min(0.5, (now - lastJoystickStepElapsed) / 1000.0);
-            lastJoystickStepElapsed = now;
-            double north = -joystickNy;
-            double east = joystickNx;
-            double heading = (Math.toDegrees(Math.atan2(east, north)) + 360.0) % 360.0;
-            double distance = joystickSpeedMps * joystickPower * Math.max(0.0, dt);
-            synchronized (STATE_LOCK) {
-                double lat = state.optDouble("lat", Double.NaN);
-                double lon = state.optDouble("lon", Double.NaN);
-                if (!GeoMath.valid(lat, lon)) {
+            if (activeProviders.isEmpty()) {
+                setupTestProviders();
+            }
+            injectCurrentLocation(Math.min(tickCount + 1, 4), generation);
+            if (!running || stopRequested || generation != runGeneration.get()) {
+                return;
+            }
+            consecutiveInjectionFailures = 0;
+            tickCount++;
+            publishRuntime(false);
+            if (tickCount % 2 == 1) {
+                updateNotification();
+                persistState();
+            }
+        } catch (Throwable error) {
+            if (!running || stopRequested || generation != runGeneration.get()) {
+                return;
+            }
+            consecutiveInjectionFailures += 1;
+            String detail = error.getClass().getSimpleName() + ": " + safeMessage(error);
+            if (consecutiveInjectionFailures < 5 && running) {
+                Log.w(TAG, "transient injection failure "
+                        + consecutiveInjectionFailures + "/5: " + detail);
+                rebuildTestProviders();
+                if (!running || stopRequested || generation != runGeneration.get()) {
                     return;
                 }
-                double[] moved = GeoMath.destination(lat, lon, heading, distance);
-                put(state, "lat", moved[0]);
-                put(state, "lon", moved[1]);
-                put(state, "bearing", heading);
-                put(state, "speedMps", joystickSpeedMps * joystickPower);
-                put(state, "updatedAt", System.currentTimeMillis());
+                recoveryCount += 1;
+                synchronized (STATE_LOCK) {
+                    put(state, "providers", new JSONArray(activeProviders));
+                    put(state, "verification", "pending");
+                    put(state, "verificationDetail",
+                            "Recovering mock providers · attempt "
+                                    + consecutiveInjectionFailures + "/5");
+                    put(state, "recoveryAttempts", recoveryCount);
+                    put(state, "lastRecoveryAt", System.currentTimeMillis());
+                    put(state, "updatedAt", System.currentTimeMillis());
+                }
+                publishRuntime(false);
+                updateNotification();
+                postNormalTick(generation,
+                        Math.min(2500L, 1000L + consecutiveInjectionFailures * 250L));
+                return;
             }
-            publishRuntime(false);
-            if (engineHandler != null) {
-                engineHandler.postDelayed(this, JOYSTICK_STEP_MS);
+            if (!running || stopRequested || generation != runGeneration.get()) {
+                return;
             }
+            failRunning(activeProviders.isEmpty() ? "no_mock_provider" : "injection_failed",
+                    detail);
+            return;
         }
-    };
+        postNormalTick(generation, TICK_MS);
+    }
+
+    private void postJoystickTick(long generation, long sequence, long delayMs) {
+        Handler handler = engineHandler;
+        if (handler == null || !running || stopRequested
+                || generation != runGeneration.get()
+                || sequence != joystickTickSequence.get()) {
+            return;
+        }
+        handler.postDelayed(() -> runJoystickTick(generation, sequence), Math.max(0L, delayMs));
+    }
+
+    private void runJoystickTick(long generation, long sequence) {
+        Handler handler = engineHandler;
+        if (handler == null || !running || stopRequested
+                || generation != runGeneration.get()
+                || sequence != joystickTickSequence.get()
+                || !isFixedMode() || joystickPower <= 0.0) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        double dt = lastJoystickStepElapsed == 0L
+                ? JOYSTICK_STEP_MS / 1000.0
+                : Math.min(0.5, (now - lastJoystickStepElapsed) / 1000.0);
+        lastJoystickStepElapsed = now;
+        double north = -joystickNy;
+        double east = joystickNx;
+        double heading = (Math.toDegrees(Math.atan2(east, north)) + 360.0) % 360.0;
+        double distance = joystickSpeedMps * joystickPower * Math.max(0.0, dt);
+        synchronized (STATE_LOCK) {
+            if (!running || stopRequested || generation != runGeneration.get()) {
+                return;
+            }
+            double lat = state.optDouble("lat", Double.NaN);
+            double lon = state.optDouble("lon", Double.NaN);
+            if (!GeoMath.valid(lat, lon)) {
+                return;
+            }
+            double[] moved = GeoMath.destination(lat, lon, heading, distance);
+            put(state, "lat", moved[0]);
+            put(state, "lon", moved[1]);
+            put(state, "bearing", heading);
+            put(state, "speedMps", joystickSpeedMps * joystickPower);
+            put(state, "updatedAt", System.currentTimeMillis());
+        }
+        if (!running || stopRequested || generation != runGeneration.get()) {
+            return;
+        }
+        publishRuntime(false);
+        postJoystickTick(generation, sequence, JOYSTICK_STEP_MS);
+    }
 
     static boolean isSimulationServiceRunning(Context context) {
-        try {
-            ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-            if (manager == null) {
-                return processAlive;
-            }
-            List<ActivityManager.RunningServiceInfo> services = manager.getRunningServices(Integer.MAX_VALUE);
-            if (services != null) {
-                String target = SimulationService.class.getName();
-                for (ActivityManager.RunningServiceInfo info : services) {
-                    if (info != null && info.service != null && target.equals(info.service.getClassName())) {
-                        return true;
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        return processAlive;
+        // The activity, tile and service always share one process; avoid polling the
+        // deprecated ActivityManager running-service list on every UI state refresh.
+        return activeInstance != null || processAlive;
     }
 
     static boolean requestStopFromTile() {
@@ -268,15 +293,20 @@ public final class SimulationService extends Service {
         boolean stopAction = ACTION_STOP.equals(action);
         boolean tileStart = ACTION_START_FIXED_TILE.equals(action);
         if (stopAction) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !notificationCreated) {
+                try {
+                    ensureForeground(loc("正在停止", "Stopping"), foregroundServiceType());
+                    notificationCreated = true;
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "Unable to claim foreground while stopping", error);
+                }
+            }
             stopSimulation();
             return START_NOT_STICKY;
         }
         try {
             if (!notificationCreated || !running) {
-                int foregroundType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-                        ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                        : ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
-                ensureForeground(loc("正在启动", "Starting"), foregroundType);
+                ensureForeground(loc("正在启动", "Starting"), foregroundServiceType());
                 notificationCreated = true;
             }
         } catch (RuntimeException error) {
@@ -288,6 +318,7 @@ public final class SimulationService extends Service {
         if (ACTION_SHOW_JOYSTICK.equals(action)) {
             if (!running) {
                 failStart("not_running");
+                return START_NOT_STICKY;
             } else {
                 showJoystick();
             }
@@ -318,6 +349,7 @@ public final class SimulationService extends Service {
             double lon = intent.getDoubleExtra(EXTRA_LON, Double.NaN);
             if (!GeoMath.valid(lat, lon)) {
                 failStart("invalid_coordinates");
+                return START_NOT_STICKY;
             } else {
                 startFixed(lat, lon, intent.getStringExtra(EXTRA_LABEL), intent.getStringExtra(EXTRA_ADDRESS));
             }
@@ -345,7 +377,8 @@ public final class SimulationService extends Service {
     @Override
     public void onDestroy() {
         running = false;
-        removeEngineCallbacks();
+        runGeneration.incrementAndGet();
+        joystickTickSequence.incrementAndGet();
         hideJoystickInternal();
         hideIslandInternal();
         removeTestProviders();
@@ -523,6 +556,8 @@ public final class SimulationService extends Service {
     private void beginRun(String mode) {
         running = true;
         stopRequested = false;
+        long generation = runGeneration.incrementAndGet();
+        joystickTickSequence.incrementAndGet();
         consecutiveInjectionFailures = 0;
         recoveryCount = 0;
         acquireWakeLock();
@@ -543,13 +578,18 @@ public final class SimulationService extends Service {
         putRuntimeChecked("providers", new JSONArray(activeProviders));
         publishRuntime(false);
         persistState();
-        removeEngineCallbacks();
-        engineHandler.post(normalTick);
+        Handler handler = engineHandler;
+        if (handler == null) {
+            failStart("engine_unavailable");
+            return;
+        }
+        postNormalTick(generation, 0L);
         updateNotification();
     }
 
-    private void advanceRouteIfNeeded() {
-        if (!isRouteMode() || routeCompleted) {
+    private void advanceRouteIfNeeded(long generation) {
+        if (!running || stopRequested || generation != runGeneration.get()
+                || !isRouteMode() || routeCompleted) {
             return;
         }
         long now = SystemClock.elapsedRealtime();
@@ -580,6 +620,9 @@ public final class SimulationService extends Service {
             return;
         }
         synchronized (STATE_LOCK) {
+            if (!running || stopRequested || generation != runGeneration.get()) {
+                return;
+            }
             put(state, "lat", position.lat);
             put(state, "lon", position.lon);
             put(state, "bearing", position.bearing);
@@ -589,6 +632,9 @@ public final class SimulationService extends Service {
             put(state, "status", completed ? "completed" : "running");
             put(state, "verification", tickCount == 0 ? "pending" : state.optString("verification", "pending"));
             put(state, "updatedAt", System.currentTimeMillis());
+        }
+        if (!running || stopRequested || generation != runGeneration.get()) {
+            return;
         }
         if (completed) {
             routeProgressMeters = progress;
@@ -607,7 +653,10 @@ public final class SimulationService extends Service {
         }
     }
 
-    private void injectCurrentLocation(int verificationAttempt) {
+    private void injectCurrentLocation(int verificationAttempt, long generation) {
+        if (!running || stopRequested || generation != runGeneration.get()) {
+            return;
+        }
         double lat;
         double lon;
         double speed;
@@ -629,6 +678,9 @@ public final class SimulationService extends Service {
         long nowWall = System.currentTimeMillis();
         long nowElapsed = SystemClock.elapsedRealtimeNanos();
         for (String provider : new ArrayList<>(activeProviders)) {
+            if (!running || stopRequested || generation != runGeneration.get()) {
+                return;
+            }
             Location location = new Location(provider);
             location.setLatitude(lat);
             location.setLongitude(lon);
@@ -647,6 +699,9 @@ public final class SimulationService extends Service {
                 try {
                     locationManager.setTestProviderLocation(provider, location);
                 } catch (IllegalArgumentException notTestProvider) {
+                    if (!running || stopRequested || generation != runGeneration.get()) {
+                        return;
+                    }
                     if (configureProvider(provider)) {
                         locationManager.setTestProviderLocation(provider, location);
                     } else {
@@ -666,9 +721,15 @@ public final class SimulationService extends Service {
             throw lastError == null ? new IllegalStateException("No mock provider accepted location") : lastError;
         }
         if (verificationAttempt >= 2 && "pending".equals(readString(state, "verification", "pending"))) {
+            if (!running || stopRequested || generation != runGeneration.get()) {
+                return;
+            }
             verifyInjection(lat, lon, verificationAttempt);
         }
         synchronized (STATE_LOCK) {
+            if (!running || stopRequested || generation != runGeneration.get()) {
+                return;
+            }
             put(state, "providers", new JSONArray(succeeded));
             put(state, "elapsedMs", SystemClock.elapsedRealtime() - startedElapsed);
             put(state, "running", true);
@@ -737,70 +798,56 @@ public final class SimulationService extends Service {
     }
 
     private void setupTestProviders() {
-        activeProviders.clear();
-        if (locationManager == null) {
-            return;
-        }
-        Set<String> attempted = new HashSet<>();
-        for (String provider : PROVIDER_ORDER) {
-            if (configureProvider(provider)) {
-                activeProviders.add(provider);
+        synchronized (PROVIDER_LOCK) {
+            activeProviders.clear();
+            if (locationManager == null) {
+                return;
             }
-            attempted.add(provider);
-        }
-        try {
-            for (String provider : locationManager.getAllProviders()) {
-                if (provider == null || provider.length() == 0
-                        || "passive".equals(provider) || attempted.contains(provider)) {
-                    continue;
-                }
-                attempted.add(provider);
+            Set<String> attempted = new HashSet<>();
+            for (String provider : PROVIDER_ORDER) {
                 if (configureProvider(provider)) {
                     activeProviders.add(provider);
                 }
+                attempted.add(provider);
             }
-        } catch (Throwable ignored) {
+            try {
+                for (String provider : locationManager.getAllProviders()) {
+                    if (provider == null || provider.length() == 0
+                            || "passive".equals(provider) || attempted.contains(provider)) {
+                        continue;
+                    }
+                    attempted.add(provider);
+                    if (configureProvider(provider)) {
+                        activeProviders.add(provider);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
         }
     }
 
     private void rebuildTestProviders() {
-        activeProviders.clear();
         setupTestProviders();
     }
 
     private boolean configureProvider(String provider) {
-        if (locationManager == null || provider == null || provider.length() == 0) {
-            return false;
-        }
-        String normalized = provider.toLowerCase(Locale.US);
-        boolean requiresNetwork = normalized.contains("network");
-        boolean requiresSatellite = normalized.contains("gps") || normalized.contains("gnss");
-        boolean supportsAltitude = !requiresNetwork;
-        boolean supportsSpeed = !requiresNetwork;
-        boolean supportsBearing = !requiresNetwork;
-        int power = requiresSatellite || normalized.contains("fused")
-                ? android.location.Criteria.POWER_HIGH
-                : android.location.Criteria.POWER_LOW;
-        int accuracy = requiresNetwork
-                ? android.location.Criteria.ACCURACY_COARSE
-                : android.location.Criteria.ACCURACY_FINE;
-        try {
-            locationManager.addTestProvider(
-                    provider,
-                    requiresNetwork,
-                    requiresSatellite,
-                    false,
-                    false,
-                    supportsAltitude,
-                    supportsSpeed,
-                    supportsBearing,
-                    power,
-                    accuracy);
-            locationManager.setTestProviderEnabled(provider, true);
-            return true;
-        } catch (IllegalArgumentException alreadyExists) {
+        synchronized (PROVIDER_LOCK) {
+            if (locationManager == null || provider == null || provider.length() == 0) {
+                return false;
+            }
+            String normalized = provider.toLowerCase(Locale.US);
+            boolean requiresNetwork = normalized.contains("network");
+            boolean requiresSatellite = normalized.contains("gps") || normalized.contains("gnss");
+            boolean supportsAltitude = !requiresNetwork;
+            boolean supportsSpeed = !requiresNetwork;
+            boolean supportsBearing = !requiresNetwork;
+            int power = requiresSatellite || normalized.contains("fused")
+                    ? android.location.Criteria.POWER_HIGH
+                    : android.location.Criteria.POWER_LOW;
+            int accuracy = requiresNetwork
+                    ? android.location.Criteria.ACCURACY_COARSE
+                    : android.location.Criteria.ACCURACY_FINE;
             try {
-                locationManager.removeTestProvider(provider);
                 locationManager.addTestProvider(
                         provider,
                         requiresNetwork,
@@ -812,31 +859,59 @@ public final class SimulationService extends Service {
                         supportsBearing,
                         power,
                         accuracy);
-                locationManager.setTestProviderEnabled(provider, true);
-                return true;
+            } catch (IllegalArgumentException alreadyExists) {
+                try {
+                    locationManager.removeTestProvider(provider);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    locationManager.addTestProvider(
+                            provider,
+                            requiresNetwork,
+                            requiresSatellite,
+                            false,
+                            false,
+                            supportsAltitude,
+                            supportsSpeed,
+                            supportsBearing,
+                            power,
+                            accuracy);
+                } catch (Throwable ignored) {
+                    return false;
+                }
             } catch (Throwable ignored) {
                 return false;
             }
-        } catch (Throwable ignored) {
-            return false;
+            try {
+                locationManager.setTestProviderEnabled(provider, true);
+                return true;
+            } catch (Throwable ignored) {
+                try {
+                    locationManager.removeTestProvider(provider);
+                } catch (Throwable ignoredAgain) {
+                }
+                return false;
+            }
         }
     }
 
     private void removeTestProviders() {
-        if (locationManager == null) {
-            return;
-        }
-        for (String provider : new ArrayList<>(activeProviders)) {
-            try {
-                locationManager.setTestProviderEnabled(provider, false);
-            } catch (Throwable ignored) {
+        synchronized (PROVIDER_LOCK) {
+            if (locationManager == null) {
+                return;
             }
-            try {
-                locationManager.removeTestProvider(provider);
-            } catch (Throwable ignored) {
+            for (String provider : new ArrayList<>(activeProviders)) {
+                try {
+                    locationManager.setTestProviderEnabled(provider, false);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    locationManager.removeTestProvider(provider);
+                } catch (Throwable ignored) {
+                }
             }
+            activeProviders.clear();
         }
-        activeProviders.clear();
     }
 
     private String missingPrerequisite() {
@@ -905,8 +980,8 @@ public final class SimulationService extends Service {
 
     private void cancelCurrentRun(boolean removeProviders) {
         running = false;
-        engineHandler.removeCallbacks(normalTick);
-        engineHandler.removeCallbacks(joystickTick);
+        runGeneration.incrementAndGet();
+        joystickTickSequence.incrementAndGet();
         resetJoystickVector();
         if (removeProviders) {
             removeTestProviders();
@@ -989,10 +1064,12 @@ public final class SimulationService extends Service {
     }
 
     private void showJoystick() {
+        final long generation = runGeneration.get();
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
-                if (joystickOverlay != null) {
+                if (generation != runGeneration.get() || !running || stopRequested
+                        || joystickOverlay != null) {
                     return;
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(SimulationService.this)) {
@@ -1007,10 +1084,11 @@ public final class SimulationService extends Service {
                         joystickPower = power;
                         if (power > 0.0) {
                             lastJoystickStepElapsed = SystemClock.elapsedRealtime();
-                            engineHandler.removeCallbacks(joystickTick);
-                            engineHandler.post(joystickTick);
+                            long generation = runGeneration.get();
+                            long sequence = joystickTickSequence.incrementAndGet();
+                            postJoystickTick(generation, sequence, 0L);
                         } else {
-                            engineHandler.removeCallbacks(joystickTick);
+                            joystickTickSequence.incrementAndGet();
                             synchronized (STATE_LOCK) {
                                 put(state, "speedMps", 0.0);
                                 put(state, "updatedAt", System.currentTimeMillis());
@@ -1075,7 +1153,7 @@ public final class SimulationService extends Service {
     }
 
     private void hideJoystickInternal() {
-        engineHandler.removeCallbacks(joystickTick);
+        joystickTickSequence.incrementAndGet();
         resetJoystickVector();
         if (joystickOverlay != null) {
             joystickOverlay.hide();
@@ -1100,11 +1178,10 @@ public final class SimulationService extends Service {
         lastJoystickStepElapsed = 0L;
     }
 
-    private void removeEngineCallbacks() {
-        if (engineHandler != null) {
-            engineHandler.removeCallbacks(normalTick);
-            engineHandler.removeCallbacks(joystickTick);
-        }
+    private static int foregroundServiceType() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                : ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
     }
 
     private void acquireWakeLock() {
@@ -1372,8 +1449,12 @@ public final class SimulationService extends Service {
                 && CapabilityManager.PROVIDER_OVERLAY.equals(
                 snapshot.optString("islandProvider", ""));
         final JSONObject update = clone(snapshot);
+        final long generation = runGeneration.get();
         mainHandler.post(() -> {
-            if (!wanted) {
+            if (generation != runGeneration.get()) {
+                return;
+            }
+            if (!wanted || !running || stopRequested) {
                 hideIslandInternal();
                 return;
             }

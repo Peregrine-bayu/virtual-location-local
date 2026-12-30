@@ -61,9 +61,10 @@ final class UpdateManager {
                 save(context, out);
             } else if ("downloading".equals(status) && !downloading) {
                 File file = UpdateFileProvider.updateFile(context);
-                put(out, "status", file.isFile() && file.length() > 0
-                        ? "ready_to_install" : "error");
-                if (!file.isFile()) {
+                if (file.isFile() && file.length() > 0) {
+                    put(out, "status", "ready_to_install");
+                } else {
+                    put(out, "status", "error");
                     put(out, "error", "download_interrupted");
                 }
                 save(context, out);
@@ -80,7 +81,7 @@ final class UpdateManager {
         return startCheck(context, listener, true);
     }
 
-    private static JSONObject startCheck(Context context, Listener listener, boolean force) {
+    private static synchronized JSONObject startCheck(Context context, Listener listener, boolean force) {
         if (checking || downloading) {
             return response(true, "update_busy", "An update task is already running");
         }
@@ -132,7 +133,7 @@ final class UpdateManager {
                 force ? "Refreshing release metadata" : "Checking GitHub releases");
     }
 
-    static JSONObject download(Context context, Listener listener) {
+    static synchronized JSONObject download(Context context, Listener listener) {
         if (checking || downloading) {
             return response(true, "update_busy", "An update task is already running");
         }

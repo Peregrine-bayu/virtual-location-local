@@ -3,6 +3,9 @@ PASS legacy auto-resume path is removed
 PASS manifest exposes the quick-settings tile service
 PASS tile service is protected by the platform tile permission
 PASS tile is declared as an active toggle
+PASS Android 11+ package visibility includes Shizuku and Dhizuku
+PASS Android 13+ predictive back uses OnBackInvokedCallback with legacy fallback
+PASS build toolchain compiles and targets Android 17 / API 37
 PASS tile keeps a transparent foreground bridge for older Android releases
 PASS transparent bridge starts the last fixed point from a TOP activity
 PASS second tile tap stops the active service without background FGS abuse
@@ -11,9 +14,18 @@ PASS simulation service declares a dedicated special-use foreground type
 PASS Android 14+ tile starts directly while older systems keep the transparent bridge
 PASS tile refreshes its active state after start and stop
 PASS service requests special-use foreground type on Android 14+
+PASS engine ticks are generation-bound, null-safe and stop cleanly during teardown
+PASS failed test-provider activation removes the provider registration
+PASS Shizuku setup grants live-update access and reports configuring honestly
+PASS Shizuku controller retains application context for permission callbacks
+PASS Root setup reports configuring instead of premature completion
 PASS IME insets keep search results and sheets above the keyboard
+PASS periodic state polls reuse a diagnostics cache while explicit refresh stays fresh
 PASS floating capsule no longer requests full-screen system blur
 PASS search field hides the duplicate native clear affordance
+PASS zoom buttons expose distinct localized accessibility names
+PASS distance-unit changes convert speed display without mutating the canonical value
+PASS search and reverse-geocode drop stale responses and explicit refresh stays fresh
 PASS update checks release busy state on every direct/fallback path
 PASS Settings and Diagnostics auto-refresh stale update metadata
 PASS Android 12+ splash uses the compact layer without an icon badge
@@ -21,4 +33,4 @@ PASS splash mark matches Google Maps' 72dp product-logo footprint
 PASS splash has white and night neutral surfaces with dedicated marks
 PASS adaptive launcher icon separates full-bleed background and compact mark
 PASS launcher mark stays at Google Maps-like safe-zone proportions
-SourceRegressionHarness: 23 checks passed
+SourceRegressionHarness: 35 checks passed

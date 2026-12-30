@@ -22,7 +22,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android 35 build dependencies
+      - name: Install Android 37 build dependencies
         shell: bash
         run: |
           SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
@@ -33,7 +33,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Resolve release tag and verify version
         id: version
@@ -57,20 +57,20 @@ jobs:
         run: |
           mkdir -p work/test-classes work/test-capability-classes work/test-source-classes
           javac --release 8 -Xlint:-options \
-            -cp "$ANDROID_SDK_ROOT/platforms/android-35/android.jar" \
+            -cp "$ANDROID_SDK_ROOT/platforms/android-37.0/android.jar" \
             -d work/test-classes \
             app/src/main/java/com/hopefactory2021/fakegpslocation/GeoMath.java \
             tests/GeoMathHarness.java
-          java -cp "work/test-classes:$ANDROID_SDK_ROOT/platforms/android-35/android.jar" \
+          java -cp "work/test-classes:$ANDROID_SDK_ROOT/platforms/android-37.0/android.jar" \
             com.hopefactory2021.fakegpslocation.GeoMathHarness
           javac --release 8 -Xlint:-options \
-            -cp "$ANDROID_SDK_ROOT/platforms/android-35/android.jar:tests/libs/json-20240303.jar" \
+            -cp "$ANDROID_SDK_ROOT/platforms/android-37.0/android.jar:tests/libs/json-20240303.jar" \
             -d work/test-capability-classes \
             app/src/main/java/com/hopefactory2021/fakegpslocation/CapabilityManager.java \
             app/src/main/java/com/hopefactory2021/fakegpslocation/AppRepository.java \
             app/src/main/java/com/hopefactory2021/fakegpslocation/GeoMath.java \
             tests/CapabilityHarness.java
-          java -cp "work/test-capability-classes:tests/libs/json-20240303.jar:$ANDROID_SDK_ROOT/platforms/android-35/android.jar" \
+          java -cp "work/test-capability-classes:tests/libs/json-20240303.jar:$ANDROID_SDK_ROOT/platforms/android-37.0/android.jar" \
             com.hopefactory2021.fakegpslocation.CapabilityHarness
           javac --release 8 -Xlint:-options \
             -d work/test-source-classes \

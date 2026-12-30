@@ -58,7 +58,7 @@ final class RootSetup {
         }
         running = true;
         final Context appContext = context.getApplicationContext();
-        record(appContext, "root_configuring", true, "Waiting for root authorization");
+        record(appContext, "root_configuring", false, "Waiting for root authorization");
         notifyChanged(listener);
         new Thread(() -> {
             JSONObject result = execute(appContext);
@@ -81,12 +81,17 @@ final class RootSetup {
             }
             String postNotification = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                     ? "pm grant " + pkg + " android.permission.POST_NOTIFICATIONS; " : "";
+            String promotedNotification = Build.VERSION.SDK_INT >= 36
+                    ? "pm grant " + pkg
+                    + " android.permission.POST_PROMOTED_NOTIFICATIONS 2>/dev/null; "
+                    + "appops set " + pkg + " POST_PROMOTED_NOTIFICATIONS allow; " : "";
             String script =
                     "uid=$(id -u); "
                     + "if [ \"$uid\" != \"0\" ]; then echo ROOT_DENIED; exit 1; fi; "
                     + "pm grant " + pkg + " android.permission.ACCESS_FINE_LOCATION; "
                     + "pm grant " + pkg + " android.permission.ACCESS_COARSE_LOCATION; "
                     + postNotification
+                    + promotedNotification
                     + "appops set " + pkg + " android:mock_location allow; "
                     + "appops set " + pkg + " SYSTEM_ALERT_WINDOW allow; "
                     + "appops set " + pkg + " REQUEST_INSTALL_PACKAGES allow; "

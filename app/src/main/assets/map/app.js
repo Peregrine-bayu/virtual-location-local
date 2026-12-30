@@ -10,6 +10,8 @@
     zh: {
       searchPlaceholder: '搜索地点或坐标',
       search: '搜索',
+      zoomIn: '放大地图',
+      zoomOut: '缩小地图',
       searchTitle: '地点与坐标',
       searchHint: '输入地点、地址或纬度, 经度',
       searching: '正在搜索…',
@@ -268,6 +270,8 @@
     en: {
       searchPlaceholder: 'Search places or coordinates',
       search: 'Search',
+      zoomIn: 'Zoom in',
+      zoomOut: 'Zoom out',
       searchTitle: 'Places & coordinates',
       searchHint: 'Enter a place, address, or latitude, longitude',
       searching: 'Searching…',
@@ -560,9 +564,7 @@
     state: null,
     lastToastError: '',
     toastTimer: null,
-    pendingJoystickStart: false,
-    cancelCapsuleSpring: null,
-    updateAutoChecked: false
+    cancelCapsuleSpring: null
   };
 
   function t(key, replacements) {
@@ -979,6 +981,9 @@
     if (opts.save !== false) {
       saveSelectedToNative(normalized);
     }
+    if (!opts.reverse) {
+      ui.activeReverseId = '';
+    }
     renderLocationPanel();
     if (opts.reverse) {
       requestReverseGeocode(normalized);
@@ -1048,13 +1053,15 @@
     setTimeout(() => refreshState(false), 180);
   }
 
-  function refreshState(initial) {
+  function refreshState(initial, fresh) {
     if (!bridge) {
       return;
     }
     let next;
     try {
-      next = parseJson(bridge.getStateJson(), null);
+      const getState = fresh && typeof bridge.getStateJsonFresh === 'function'
+        ? bridge.getStateJsonFresh : bridge.getStateJson;
+      next = parseJson(getState.call(bridge), null);
     } catch (error) {
       console.error('getStateJson failed', error);
       return;
@@ -1140,8 +1147,8 @@
     const labels = {
       settingsButton: 'settings',
       searchTrigger: 'search',
-      zoomInButton: 'search',
-      zoomOutButton: 'search',
+      zoomInButton: 'zoomIn',
+      zoomOutButton: 'zoomOut',
       layerButton: 'mapLayer',
       recenterButton: 'selectedPoint',
       favoriteButton: 'favorites',
@@ -1357,7 +1364,7 @@
     routeButton.disabled = !simulation.running && ui.routePoints.length < 2;
     routeButton.classList.toggle('stop', Boolean(simulation.running));
     routeButton.innerHTML = simulation.running
-      ? '<i data-lucide="square"></i><span>' + escapeText(t('stopRoute')) + '</span>'
+      ? '<i data-lucide="square"></i><span>' + escapeText(t(runningRoute ? 'stopRoute' : 'stopLocation')) + '</span>'
       : '<i data-lucide="play"></i><span>' + escapeText(t('startRoute')) + '</span>';
 
     const progressStrip = $('routeProgressStrip');
@@ -2402,15 +2409,7 @@
       ui.language = resolveLanguage(ui.languageSetting);
       applyLocalization();
     } else if (kind === 'units') {
-      const previous = ui.units;
       ui.units = value === 'mi' ? 'mi' : 'km';
-      if (previous !== ui.units) {
-        if (ui.units === 'mi') {
-          ui.routeSpeedKmh = ui.routeSpeedKmh / 1.609344;
-        } else {
-          ui.routeSpeedKmh = ui.routeSpeedKmh * 1.609344;
-        }
-      }
       renderAll();
     } else if (kind === 'layer') {
       setMapLayer(value, false);
@@ -2544,6 +2543,7 @@
       return;
     }
     setText('searchStatus', t('searching'));
+    ui.activeSearchId = '';
     ui.searchTimer = setTimeout(() => {
       const id = 'search_' + (++ui.searchSequence);
       ui.activeSearchId = id;
@@ -3330,7 +3330,7 @@
       }
     });
     $('refreshButton').addEventListener('click', () => {
-      refreshState(false);
+      refreshState(false, true);
       showToast(t('refresh'));
     });
     $('copyReportButton').addEventListener('click', copyDiagnosticReport);
@@ -3343,7 +3343,7 @@
 
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) {
-        refreshState(false);
+        refreshState(false, true);
       }
     });
   }
@@ -3357,13 +3357,13 @@
       root.setProperty('--safe-right', Math.max(0, Number(right) || 0) + 'px');
     },
     refreshFromNative: function () {
-      refreshState(false);
+      refreshState(false, true);
     },
     onSearch: onSearch,
     onReverseGeocode: onReverseGeocode,
     onTileRequestResult: onTileRequestResult,
     openRequirements: function () {
-      refreshState(false);
+      refreshState(false, true);
       const blockers = ui.state && Array.isArray(ui.state.blockers) ? ui.state.blockers : [];
       if (blockers.length) {
         showRequiredSheet(blockers);
@@ -3386,7 +3386,7 @@
     initMap();
     bindEvents();
     decorateIcons();
-    refreshState(true);
+    refreshState(true, true);
     document.body.classList.add('app-launch');
     setTab('map');
     setTimeout(() => document.body.classList.remove('app-launch'), 900);

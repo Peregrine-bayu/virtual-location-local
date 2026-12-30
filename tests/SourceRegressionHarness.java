@@ -16,6 +16,9 @@ public final class SourceRegressionHarness {
         String simulation = read("app/src/main/java/com/hopefactory2021/fakegpslocation/SimulationService.java");
         String updateManager = read("app/src/main/java/com/hopefactory2021/fakegpslocation/UpdateManager.java");
         String island = read("app/src/main/java/com/hopefactory2021/fakegpslocation/IslandOverlay.java");
+        String shizuku = read("app/src/main/java/com/hopefactory2021/fakegpslocation/ShizukuApi24.java");
+        String shizukuController = read("app/src/main/java/com/hopefactory2021/fakegpslocation/ShizukuController.java");
+        String rootSetup = read("app/src/main/java/com/hopefactory2021/fakegpslocation/RootSetup.java");
         String launch = read("app/src/main/java/com/hopefactory2021/fakegpslocation/TileLaunchActivity.java");
         String appJs = read("app/src/main/assets/map/app.js");
         String styles = read("app/src/main/assets/map/styles.css");
@@ -25,6 +28,7 @@ public final class SourceRegressionHarness {
         String splashNightColors = read("app/src/main/res/values-night/colors.xml");
         String adaptiveIcon = read("app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml");
         String iconGenerator = read("tools/generate_icons.py");
+        String buildScript = read("tools/build.sh");
 
         String onResume = methodBody(main, "protected void onResume()");
         check(!onResume.contains("startSimulationService"),
@@ -38,6 +42,19 @@ public final class SourceRegressionHarness {
         check(manifest.contains("android.service.quicksettings.ACTIVE_TILE")
                         && manifest.contains("android.service.quicksettings.TOGGLEABLE_TILE"),
                 "tile is declared as an active toggle");
+        check(manifest.contains("<queries>")
+                        && manifest.contains("android:name=\"moe.shizuku.privileged.api\"")
+                        && manifest.contains("android:name=\"com.rosan.dhizuku\""),
+                "Android 11+ package visibility includes Shizuku and Dhizuku");
+        check(manifest.contains("android:enableOnBackInvokedCallback=\"true\"")
+                        && main.contains("OnBackInvokedDispatcher")
+                        && main.contains("registerBackCallback")
+                        && main.contains("unregisterBackCallback"),
+                "Android 13+ predictive back uses OnBackInvokedCallback with legacy fallback");
+        check(buildScript.contains("platforms/android-37.0/android.jar")
+                        && buildScript.contains("build-tools/37.0.0")
+                        && buildScript.contains("--target-sdk-version 37"),
+                "build toolchain compiles and targets Android 17 / API 37");
         check(tile.contains("TileLaunchActivity.class") && tile.contains("ACTION_STOP"),
                 "tile keeps a transparent foreground bridge for older Android releases");
         check(launch.contains("ACTION_START_FIXED") && launch.contains("startForegroundService"),
@@ -59,12 +76,49 @@ public final class SourceRegressionHarness {
                 "tile refreshes its active state after start and stop");
         check(simulation.contains("FOREGROUND_SERVICE_TYPE_SPECIAL_USE"),
                 "service requests special-use foreground type on Android 14+");
+        check(simulation.contains("CopyOnWriteArrayList")
+                        && simulation.contains("runGeneration")
+                        && simulation.contains("postNormalTick")
+                        && simulation.contains("postJoystickTick")
+                        && !simulation.contains("engineHandler.postDelayed(this"),
+                "engine ticks are generation-bound, null-safe and stop cleanly during teardown");
+        check(simulation.contains("removeTestProvider(provider);")
+                        && simulation.contains("ignoredAgain")
+                        && simulation.contains("PROVIDER_LOCK"),
+                "failed test-provider activation removes the provider registration");
+        check(shizuku.contains("POST_PROMOTED_NOTIFICATIONS")
+                        && shizuku.contains("API_LEVEL_PROMOTED_NOTIFICATIONS")
+                        && shizuku.contains("setupRunning")
+                        && shizuku.contains("recordResult(appContext, \"shizuku_configuring\", false"),
+                "Shizuku setup grants live-update access and reports configuring honestly");
+        check(shizukuController.contains("attach(Context context")
+                        && shizuku.contains("attachedContext = context == null"),
+                "Shizuku controller retains application context for permission callbacks");
+        check(rootSetup.contains("\"root_configuring\", false"),
+                "Root setup reports configuring instead of premature completion");
         check(main.contains("WindowInsets.Type.ime()") && main.contains("view.setPadding"),
                 "IME insets keep search results and sheets above the keyboard");
+        check(main.contains("DIAGNOSTICS_CACHE_MS")
+                        && main.contains("getStateJsonFresh")
+                        && main.contains("buildState(false)")
+                        && main.contains("buildState(true)"),
+                "periodic state polls reuse a diagnostics cache while explicit refresh stays fresh");
         check(!island.contains("FLAG_BLUR_BEHIND") && !island.contains("setBlurBehindRadius"),
                 "floating capsule no longer requests full-screen system blur");
         check(styles.contains("::-webkit-search-cancel-button"),
                 "search field hides the duplicate native clear affordance");
+        check(appJs.contains("zoomIn: 'Zoom in'")
+                        && appJs.contains("zoomOutButton: 'zoomOut'")
+                        && !appJs.contains("zoomOutButton: 'search'"),
+                "zoom buttons expose distinct localized accessibility names");
+        check(!appJs.contains("ui.routeSpeedKmh = ui.routeSpeedKmh / 1.609344")
+                        && !appJs.contains("ui.routeSpeedKmh = ui.routeSpeedKmh * 1.609344")
+                        && appJs.contains("routeSpeedKmh / 1.609344"),
+                "distance-unit changes convert speed display without mutating the canonical value");
+        check(appJs.contains("ui.activeSearchId = '';")
+                        && appJs.contains("ui.activeReverseId = '';")
+                        && appJs.contains("getStateJsonFresh"),
+                "search and reverse-geocode drop stale responses and explicit refresh stays fresh");
         check(updateManager.contains("try {\n                try {\n                    JSONObject result = fetchDirectManifest")
                         && updateManager.contains("} finally {\n                checking = false;"),
                 "update checks release busy state on every direct/fallback path");

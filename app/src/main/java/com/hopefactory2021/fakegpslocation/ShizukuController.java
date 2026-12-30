@@ -13,9 +13,9 @@ final class ShizukuController {
     private ShizukuController() {
     }
 
-    static void attach(StateListener listener) {
+    static void attach(Context context, StateListener listener) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            ShizukuApi24.attach(listener);
+            ShizukuApi24.attach(context, listener);
         }
     }
 

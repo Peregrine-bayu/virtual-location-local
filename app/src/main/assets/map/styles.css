@@ -5220,3 +5220,230 @@ body[data-tab="route"] .leaflet-bottom.leaflet-right {
     background-color: rgba(248, 251, 255, 0.92);
   }
 }
+
+/* Liquid Glass 4.1: pointer-reactive glints, compact top chrome and toast placement. */
+#app,
+#app * {
+  letter-spacing: 0 !important;
+}
+
+.status-pill.running .status-dot {
+  box-shadow: 0 0 0 4px rgba(52, 199, 89, 0.16), 0 0 12px rgba(52, 199, 89, 0.42);
+  animation: status-liquid-breathe 2.4s ease-in-out infinite;
+}
+
+.status-pill.warning .status-dot {
+  box-shadow: 0 0 0 4px rgba(255, 159, 10, 0.16), 0 0 12px rgba(255, 159, 10, 0.38);
+}
+
+.status-pill.error .status-dot {
+  box-shadow: 0 0 0 4px rgba(255, 59, 48, 0.15), 0 0 12px rgba(255, 59, 48, 0.36);
+}
+
+@keyframes status-liquid-breathe {
+  0%, 100% { transform: scale(0.94); opacity: 0.88; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+.search-trigger,
+.route-toolbar,
+.map-tools button,
+.status-pill,
+.brand-button,
+.icon-button,
+.primary-button,
+.secondary-button,
+.outline-button,
+.compact-primary {
+  position: relative;
+  overflow: hidden;
+}
+
+.search-trigger::after,
+.route-toolbar::after,
+.map-tools button::after,
+.status-pill::after,
+.brand-button::after,
+.icon-button::after,
+.primary-button::after,
+.secondary-button::after,
+.outline-button::after,
+.compact-primary::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle 110px at var(--glint-x, 50%) var(--glint-y, 0%),
+    rgba(255, 255, 255, 0.58) 0%,
+    rgba(255, 255, 255, 0.20) 34%,
+    rgba(255, 255, 255, 0) 66%);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+  mix-blend-mode: screen;
+}
+
+.search-trigger.is-glinting::after,
+.route-toolbar.is-glinting::after,
+.map-tools button.is-glinting::after,
+.status-pill.is-glinting::after,
+.brand-button.is-glinting::after,
+.icon-button.is-glinting::after,
+.primary-button.is-glinting::after,
+.secondary-button.is-glinting::after,
+.outline-button.is-glinting::after,
+.compact-primary.is-glinting::after,
+.search-trigger:active::after,
+.route-toolbar:active::after,
+.map-tools button:active::after,
+.icon-button:active::after,
+.primary-button:active::after,
+.secondary-button:active::after,
+.outline-button:active::after,
+.compact-primary:active::after {
+  opacity: 0.62;
+}
+
+/* Keep transient feedback clear of the floating bottom cards. */
+.toast,
+body[data-tab="map"] .toast,
+body[data-tab="route"] .toast {
+  top: calc(var(--safe-top) + 142px);
+  bottom: auto;
+  transform: translate(-50%, -8px);
+}
+
+.toast.show {
+  transform: translate(-50%, 0);
+}
+
+.location-copy h1 {
+  font-size: 21px;
+  line-height: 1.18;
+}
+
+@media (max-width: 350px) {
+  .topbar {
+    left: calc(var(--safe-left) + 8px);
+    right: calc(var(--safe-right) + 8px);
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+
+  .topbar .status-pill {
+    max-width: 110px;
+    gap: 5px;
+    padding: 0 9px 0 8px;
+    font-size: 11px;
+  }
+
+  .brand-button {
+    justify-self: center;
+    height: 40px;
+    gap: 5px;
+    padding: 3px 9px 3px 4px;
+    border-radius: 22px;
+  }
+
+  .brand-mark {
+    width: 31px;
+    height: 31px;
+    border-radius: 9px;
+  }
+
+  .nav-title-button .brand-copy strong {
+    max-width: 64px;
+    font-size: 15px;
+  }
+
+  .nav-title-button .brand-copy small {
+    display: none;
+  }
+
+  #settingsButton,
+  .topbar .icon-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .search-trigger {
+    gap: 8px;
+    padding-right: 12px;
+    padding-left: 14px;
+  }
+
+  .search-trigger > span:first-of-type {
+    font-size: 14px;
+  }
+
+  .search-key {
+    padding: 4px 6px;
+    font-size: 9px;
+  }
+
+  .bottom-panel {
+    right: 8px;
+    left: 8px;
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .panel-actions {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 8px;
+  }
+
+  .primary-button,
+  .secondary-button {
+    gap: 6px;
+    padding-right: 10px;
+    padding-left: 10px;
+    font-size: 15px;
+  }
+
+  .bottom-nav {
+    right: 10px;
+    left: 10px;
+  }
+
+  .location-copy h1 {
+    font-size: 20px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .search-trigger::after,
+  .route-toolbar::after,
+  .map-tools button::after,
+  .status-pill::after,
+  .brand-button::after,
+  .icon-button::after,
+  .primary-button::after,
+  .secondary-button::after,
+  .outline-button::after,
+  .compact-primary::after {
+    background: radial-gradient(circle 110px at var(--glint-x, 50%) var(--glint-y, 0%),
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(255, 255, 255, 0.08) 34%,
+      rgba(255, 255, 255, 0) 66%);
+  }
+
+  .search-trigger.is-glinting::after,
+  .route-toolbar.is-glinting::after,
+  .map-tools button.is-glinting::after,
+  .status-pill.is-glinting::after,
+  .brand-button.is-glinting::after,
+  .icon-button.is-glinting::after,
+  .primary-button.is-glinting::after,
+  .secondary-button.is-glinting::after,
+  .outline-button.is-glinting::after,
+  .compact-primary.is-glinting::after {
+    opacity: 0.46;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-pill.running .status-dot {
+    animation: none !important;
+  }
+}

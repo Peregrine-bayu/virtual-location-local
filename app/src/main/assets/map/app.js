@@ -120,6 +120,7 @@
       notRunning: '未运行',
       running: '定位运行中',
       routeRunning: '路线运行中',
+      routeRunningCompact: '路线 {n}%',
       needsSetup: '需要配置',
       interrupted: '已暂停',
       startFailed: '启动失败',
@@ -129,6 +130,7 @@
       routeProgress: '路线进度',
       fixedPoint: '固定位置',
       activeJoystick: '摇杆运行中',
+      activeJoystickCompact: '摇杆',
       verified: '已校验',
       pending: '校验中',
       unverified: '未校验',
@@ -393,6 +395,7 @@
       notRunning: 'Not running',
       running: 'Location active',
       routeRunning: 'Route active',
+      routeRunningCompact: 'Route {n}%',
       needsSetup: 'Setup needed',
       interrupted: 'Paused',
       startFailed: 'Start failed',
@@ -402,6 +405,7 @@
       routeProgress: 'Route progress',
       fixedPoint: 'Fixed location',
       activeJoystick: 'Joystick active',
+      activeJoystickCompact: 'Joystick',
       verified: 'Verified',
       pending: 'Checking',
       unverified: 'Unverified',
@@ -1414,9 +1418,19 @@
         const percent = simulation.distanceMeters > 0
           ? Math.min(100, Math.round(simulation.progressMeters / simulation.distanceMeters * 100))
           : 0;
-        return { key: 'running', label: t('routeRunning') + ' · ' + percent + '%', className: 'running' };
+        return {
+          key: 'running',
+          label: t('routeRunning') + ' · ' + percent + '%',
+          compactLabel: t('routeRunningCompact', { n: percent }),
+          className: 'running'
+        };
       }
-      return { key: 'running', label: simulation.joystick ? t('activeJoystick') : t('running'), className: 'running' };
+      return {
+        key: 'running',
+        label: simulation.joystick ? t('activeJoystick') : t('running'),
+        compactLabel: simulation.joystick ? t('activeJoystickCompact') : t('running'),
+        className: 'running'
+      };
     }
     if (simulation.status === 'interrupted' || simulation.wantRunning) {
       return { key: 'interrupted', label: t('interrupted'), className: 'warning' };
@@ -1438,8 +1452,10 @@
       if (status.className) {
         pill.classList.add(status.className);
       }
+      pill.setAttribute('aria-label', status.label);
+      pill.title = status.label;
     }
-    setText('statusText', status.label);
+    setText('statusText', status.compactLabel || status.label);
   }
 
   function renderLocationPanel() {
@@ -3431,6 +3447,44 @@
       .replace(/'/g, '&#39;');
   }
 
+  function bindLiquidGlassGlints() {
+    const selector = [
+      '.search-trigger', '.route-toolbar', '.map-tools button', '.status-pill',
+      '.brand-button', '.icon-button', '.primary-button', '.secondary-button',
+      '.outline-button', '.compact-primary'
+    ].join(',');
+    let active = null;
+    const clear = () => {
+      if (active) {
+        active.classList.remove('is-glinting');
+        active = null;
+      }
+    };
+    const track = (event) => {
+      const host = event.target && event.target.closest
+        ? event.target.closest(selector) : null;
+      if (!host) {
+        clear();
+        return;
+      }
+      const rect = host.getBoundingClientRect();
+      host.style.setProperty('--glint-x',
+        Math.max(0, Math.min(rect.width, event.clientX - rect.left)) + 'px');
+      host.style.setProperty('--glint-y',
+        Math.max(0, Math.min(rect.height, event.clientY - rect.top)) + 'px');
+      if (active && active !== host) {
+        active.classList.remove('is-glinting');
+      }
+      host.classList.add('is-glinting');
+      active = host;
+    };
+    document.addEventListener('pointermove', track, { passive: true });
+    document.addEventListener('pointerdown', track, { passive: true });
+    document.addEventListener('pointerleave', clear, true);
+    document.addEventListener('pointerup', () => setTimeout(clear, 320), { passive: true });
+    window.addEventListener('blur', clear);
+  }
+
   function bindEvents() {
     $('brandButton').addEventListener('click', () => setTab('map'));
     $('statusPill').addEventListener('click', () => setTab('diagnostics'));
@@ -3617,6 +3671,7 @@
   function start() {
     initMap();
     bindEvents();
+    bindLiquidGlassGlints();
     decorateIcons();
     refreshState(true, true);
     document.body.classList.add('app-launch');

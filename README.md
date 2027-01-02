@@ -1,13 +1,13 @@
-# Virtual Location Local 3.3
+# Virtual Location Local 3.4
 
 面向 Android 的无 Root 虚拟定位与跨系统胶囊测试工具。工程按用户给定的包名和版本号构建，不依赖 Gradle、Google Play Services、广告、计费或第三方定位 SDK。
 
 - 包名：`com.hopefactory2021.fakegpslocation`
-- versionCode：`20261239`
-- versionName：`Local 3.3`
+- versionCode：`20261240`
+- versionName：`Local 3.4`
 - minSdk：23
 - targetSdk：37
-- 产物：[outputs/VirtualLocationLocal-3.3-refined.apk](outputs/VirtualLocationLocal-3.3-refined.apk)
+- 产物：[outputs/VirtualLocationLocal-3.4-refined.apk](outputs/VirtualLocationLocal-3.4-refined.apk)
 - GitHub：<https://github.com/Peregrine-bayu/virtual-location-local>
 
 ## 功能
@@ -44,6 +44,8 @@
 - 全界面 Liquid Glass 4.0：地图状态胶囊、搜索、路线工具、悬浮底部卡片、圆形地图按钮、
   底部透镜导航、Sheet、设置、搜索列表和诊断卡统一使用半透明折射模糊、渐变内高光与
   镜面边缘；亮色/暗色、桌面与 320px 小屏全部适配
+- Liquid Glass 4.1 交互精修：按钮/工具支持跟随指针的玻璃高光，运行状态点带呼吸透镜动画，
+  路线状态胶囊改为不截断的短标签，Toast 移到顶部不再压底部卡片，320px 顶栏重排无重叠
 - 统一 Island Provider：Android 16+ 标准 Live Updates →顶部悬浮胶囊→常驻通知自动降级
 - 跨机型顶部悬浮胶囊支持展开、半透明玻璃材质、固定位置/路线进度和停止自动清理；
   不再申请跨窗口系统模糊，避免荣耀等机型把整张桌面背景一起虚化
@@ -99,9 +101,9 @@ DEBUGGABLE=1 ./tools/build.sh
 ./tools/build.sh
 
 # 3. 提交版本并推送匹配的 Tag
-git tag v3.3.20261239
+git tag v3.4.20261240
 git push origin main
-git push origin v3.3.20261239
+git push origin v3.4.20261240
 ```
 
 `.github/workflows/release.yml` 会安装 Android 37 SDK、运行纯 Java 回归、使用仓库
@@ -174,11 +176,11 @@ node work/ui-test/ui-smoke.mjs
 - `tools/generate_icons.py`：从母版生成全部 Android/Web 图标与单色通知遮罩
 - `app/libs/shizuku/`：本地化的 Shizuku 13.1.5 官方 API/Provider 与 MIT 许可
 - `tools/build.sh`：无 Gradle 的可重复构建脚本
-- `work/ui-test/ui-smoke.mjs`：87 项 UI 交互回归（含 Quick Settings 添加链、缺失条件
+- `work/ui-test/ui-smoke.mjs`：89 项 UI 交互回归（含 Quick Settings 添加链、缺失条件
   自动弹出配置 Sheet、独立更新刷新键、设备快照、Shizuku/Root 双通道、Provider 库存、
-  单位切换、延迟反查竞态、地图源回退/Google 优先、定位守护、Liquid Glass 材质、
-  品牌位、胶囊弹簧和 320 px 小屏）
-- `tests/SourceRegressionHarness.java`：39 项 Android 17 / Shizuku / 引擎生命周期 /
+  单位切换、延迟反查竞态、地图源回退/Google 优先、定位守护、Liquid Glass 4.0/4.1、
+  品牌位、胶囊弹簧和 320 px 顶栏/设置小屏）
+- `tests/SourceRegressionHarness.java`：40 项 Android 17 / Shizuku / 引擎生命周期 /
   Google 地图源 / 定位守护 / Liquid Glass / 前端缺陷源码回归
 - `.github/workflows/release.yml`：Tag 驱动的签名构建与 GitHub Release 发布
 

@@ -133,6 +133,14 @@ public final class SourceRegressionHarness {
                         && styles.contains(".tab-indicator::before")
                         && styles.contains("radial-gradient(120% 90% at 22% -8%"),
                 "Liquid Glass theme applies refractive glass, specular edges and liquid lens navigation");
+        check(styles.contains("Liquid Glass 4.1")
+                        && styles.contains("--glint-x")
+                        && styles.contains("status-liquid-breathe")
+                        && styles.contains("@media (max-width: 350px)")
+                        && appJs.contains("bindLiquidGlassGlints")
+                        && appJs.contains("routeRunningCompact")
+                        && appJs.contains("activeJoystickCompact"),
+                "second UI pass adds pointer glints, compact 320px chrome and readable route status");
         check(appJs.contains("ui.activeSearchId = '';")
                         && appJs.contains("ui.activeReverseId = '';")
                         && appJs.contains("getStateJsonFresh"),

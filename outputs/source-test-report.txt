@@ -27,6 +27,7 @@ PASS floating capsule no longer requests full-screen system blur
 PASS search field hides the duplicate native clear affordance
 PASS zoom buttons expose distinct localized accessibility names
 PASS distance-unit changes convert speed display without mutating the canonical value
+PASS Liquid Glass theme applies refractive glass, specular edges and liquid lens navigation
 PASS search and reverse-geocode drop stale responses and explicit refresh stays fresh
 PASS Google Maps tiles lead an adaptive health-scored fallback chain
 PASS update checks release busy state on every direct/fallback path
@@ -36,4 +37,4 @@ PASS splash mark matches Google Maps' 72dp product-logo footprint
 PASS splash has white and night neutral surfaces with dedicated marks
 PASS adaptive launcher icon separates full-bleed background and compact mark
 PASS launcher mark stays at Google Maps-like safe-zone proportions
-SourceRegressionHarness: 38 checks passed
+SourceRegressionHarness: 39 checks passed

@@ -127,6 +127,12 @@ public final class SourceRegressionHarness {
                         && !appJs.contains("ui.routeSpeedKmh = ui.routeSpeedKmh * 1.609344")
                         && appJs.contains("routeSpeedKmh / 1.609344"),
                 "distance-unit changes convert speed display without mutating the canonical value");
+        check(styles.contains("Liquid Glass 4.0")
+                        && styles.contains("--lg-sheen")
+                        && styles.contains("backdrop-filter: blur(38px) saturate(200%) brightness(1.05)")
+                        && styles.contains(".tab-indicator::before")
+                        && styles.contains("radial-gradient(120% 90% at 22% -8%"),
+                "Liquid Glass theme applies refractive glass, specular edges and liquid lens navigation");
         check(appJs.contains("ui.activeSearchId = '';")
                         && appJs.contains("ui.activeReverseId = '';")
                         && appJs.contains("getStateJsonFresh"),

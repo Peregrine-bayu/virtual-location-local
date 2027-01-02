@@ -127,6 +127,8 @@ final class AppRepository {
             String language = patch.optString("language", settings.optString("language", "system"));
             String units = patch.optString("units", settings.optString("units", "km"));
             String mapLayer = patch.optString("mapLayer", settings.optString("mapLayer", "road"));
+            String guardMode = normalizeGuardMode(
+                    patch.optString("guardMode", settings.optString("guardMode", "strong")));
             String islandMode = normalizeIslandMode(
                     patch.optString("islandMode", settings.optString("islandMode", "auto")));
             try {
@@ -134,6 +136,7 @@ final class AppRepository {
                         "en".equals(language) || "zh".equals(language) ? language : "system");
                 settings.put("units", "mi".equals(units) ? "mi" : "km");
                 settings.put("mapLayer", "satellite".equals(mapLayer) ? "satellite" : "road");
+                settings.put("guardMode", guardMode);
                 settings.put("islandMode", islandMode);
                 data.put("settings", settings);
             } catch (JSONException ignored) {
@@ -262,6 +265,12 @@ final class AppRepository {
             simulation.put("joystick", false);
             simulation.put("islandProvider", "notification");
             simulation.put("islandVisible", false);
+            simulation.put("guardMode", "strong");
+            simulation.put("guardIntervalMs", 500L);
+            simulation.put("guardChecks", 0L);
+            simulation.put("guardCorrections", 0L);
+            simulation.put("lastGuardAction", "");
+            simulation.put("lastGuardAt", 0L);
             simulation.put("recoveryAttempts", 0);
             simulation.put("lastRecoveryAt", 0L);
             simulation.put("updatedAt", System.currentTimeMillis());
@@ -291,6 +300,7 @@ final class AppRepository {
             settings.put("language", "system");
             settings.put("units", "km");
             settings.put("mapLayer", "road");
+            settings.put("guardMode", "strong");
             settings.put("islandMode", "auto");
             data.put("schemaVersion", SCHEMA_VERSION);
             data.put("selected", selected);
@@ -365,6 +375,8 @@ final class AppRepository {
             if (!settings.has("mapLayer")) {
                 settings.put("mapLayer", "road");
             }
+            settings.put("guardMode",
+                    normalizeGuardMode(settings.optString("guardMode", "strong")));
             settings.put("islandMode",
                     normalizeIslandMode(settings.optString("islandMode", "auto")));
             JSONObject selected = data.optJSONObject("selected");
@@ -411,6 +423,10 @@ final class AppRepository {
             return value;
         }
         return "auto";
+    }
+
+    static String normalizeGuardMode(String value) {
+        return "standard".equals(value) ? "standard" : "strong";
     }
 
     private static JSONObject normalizePlace(JSONObject input, String source) {

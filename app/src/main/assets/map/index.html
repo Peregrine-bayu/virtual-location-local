@@ -224,6 +224,8 @@
             <div><span data-i18n="verification">注入校验</span><strong id="engineVerification">-</strong></div>
             <div><span data-i18n="providers">Provider</span><strong id="engineProviders">-</strong></div>
             <div><span data-i18n="runningTime">运行时间</span><strong id="engineElapsed">-</strong></div>
+            <div><span data-i18n="guard">守护</span><strong id="engineGuard">-</strong></div>
+            <div><span data-i18n="corrections">纠偏</span><strong id="engineCorrections">-</strong></div>
           </div>
           <div class="engine-detail">
             <span data-i18n="lastResult">最后结果</span>
@@ -378,6 +380,20 @@
             <div class="segmented-control compact" role="group" aria-label="地图图层">
               <button type="button" data-setting-layer="road" data-i18n="roadMap">道路</button>
               <button type="button" data-setting-layer="satellite" data-i18n="satelliteMap">卫星</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div><strong data-i18n="tileSource">地图资源</strong><span id="tileProviderStatus" data-i18n="tileProviderAuto">自动优先：Google → 高德 → 腾讯 → Esri → OSM</span></div>
+            <button id="tileRetryButton" class="outline-button tile-retry-button" type="button" data-i18n-aria="tileRetry" aria-label="重试地图" title="重试地图">
+              <i data-lucide="refresh-cw"></i>
+              <span data-i18n="tileRetry">重试地图</span>
+            </button>
+          </div>
+          <div class="setting-row">
+            <div><strong data-i18n="guardMode">定位守护</strong><span data-i18n="guardModeHint">强力模式每 0.5 秒重注入并持续检测漂移</span></div>
+            <div class="segmented-control compact" role="group" aria-label="定位守护">
+              <button type="button" data-setting-guard="standard" data-i18n="guardStandard">标准</button>
+              <button type="button" data-setting-guard="strong" data-i18n="guardStrong">强力</button>
             </div>
           </div>
           <div class="setting-row">

@@ -1,22 +1,26 @@
-# Virtual Location Local 3.1
+# Virtual Location Local 3.2
 
 面向 Android 的无 Root 虚拟定位与跨系统胶囊测试工具。工程按用户给定的包名和版本号构建，不依赖 Gradle、Google Play Services、广告、计费或第三方定位 SDK。
 
 - 包名：`com.hopefactory2021.fakegpslocation`
-- versionCode：`20261237`
-- versionName：`Local 3.1`
+- versionCode：`20261238`
+- versionName：`Local 3.2`
 - minSdk：23
 - targetSdk：37
-- 产物：[outputs/VirtualLocationLocal-3.1-refined.apk](outputs/VirtualLocationLocal-3.1-refined.apk)
+- 产物：[outputs/VirtualLocationLocal-3.2-refined.apk](outputs/VirtualLocationLocal-3.2-refined.apk)
 - GitHub：<https://github.com/Peregrine-bayu/virtual-location-local>
 
 ## 功能
 
 - 全幅道路/卫星地图，国内 GCJ-02 与 WGS-84 自动转换
+- Google Maps 优先的自适应多源瓦片：Google → 高德 → 腾讯 → Esri → OSM；
+  连续失败自动指数退避冷却，Google 2.8s 未响应即回退，网络恢复或设置页可重试
 - 地图选点、地点搜索、坐标输入、反向地理编码
 - 收藏、最近位置、路线保存和本地 JSON 导出
 - 固定位置、直线/道路路线、循环路线、速度控制
 - 持续前台服务、provider 注入校验、进程被杀后的粘性恢复
+- 定位守护：强力模式每 0.5s、标准模式每 1s 重注入；每次写入前巡检 mock 标记与坐标漂移，
+  监听系统定位开关/Provider 变化并重建，Diagnostics 展示守护模式与纠偏次数
 - 定位引擎使用 generation 隔离的 Handler 任务、并发安全 Provider 列表和 Provider 锁；
   停止/重启/销毁时不会因 handler 置空或旧 tick 回写而崩溃或污染状态
 - 打开应用不再自动启动定位；被系统中断时显示 Paused，必须由用户点击开始
@@ -60,6 +64,8 @@
   接入 `OnBackInvokedCallback` 预测返回，同时保留旧系统 `onBackPressed` 回退
 - 前端竞态修复：公里/英里切换不再破坏路线 canonical speed；延迟返回的反向地理编码
   不会覆盖更新的搜索选择；缩放按钮使用正确本地化无障碍名称
+- 定位稳定性与普通权限边界调研见
+  [outputs/定位稳定性与平台边界调研.md](outputs/定位稳定性与平台边界调研.md)
 
 ## 构建
 
@@ -90,9 +96,9 @@ DEBUGGABLE=1 ./tools/build.sh
 ./tools/build.sh
 
 # 3. 提交版本并推送匹配的 Tag
-git tag v3.1.20261237
+git tag v3.2.20261238
 git push origin main
-git push origin v3.1.20261237
+git push origin v3.2.20261238
 ```
 
 `.github/workflows/release.yml` 会安装 Android 37 SDK、运行纯 Java 回归、使用仓库
@@ -165,11 +171,11 @@ node work/ui-test/ui-smoke.mjs
 - `tools/generate_icons.py`：从母版生成全部 Android/Web 图标与单色通知遮罩
 - `app/libs/shizuku/`：本地化的 Shizuku 13.1.5 官方 API/Provider 与 MIT 许可
 - `tools/build.sh`：无 Gradle 的可重复构建脚本
-- `work/ui-test/ui-smoke.mjs`：81 项 UI 交互回归（含 Quick Settings 添加链、缺失条件
+- `work/ui-test/ui-smoke.mjs`：86 项 UI 交互回归（含 Quick Settings 添加链、缺失条件
   自动弹出配置 Sheet、独立更新刷新键、设备快照、Shizuku/Root 双通道、Provider 库存、
-  单位切换、延迟反查竞态、品牌位、胶囊弹簧和 320 px 小屏）
-- `tests/SourceRegressionHarness.java`：35 项 Android 17 / Shizuku / 引擎生命周期 /
-  前端缺陷源码回归
+  单位切换、延迟反查竞态、地图源回退/Google 优先、定位守护、品牌位、胶囊弹簧和 320 px 小屏）
+- `tests/SourceRegressionHarness.java`：38 项 Android 17 / Shizuku / 引擎生命周期 /
+  Google 地图源 / 定位守护 / 前端缺陷源码回归
 - `.github/workflows/release.yml`：Tag 驱动的签名构建与 GitHub Release 发布
 
 详细手机基线、旧版缺陷、翻新方案与 Android 运行时验收见

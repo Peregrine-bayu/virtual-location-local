@@ -6,8 +6,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
@@ -34,6 +36,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class SimulationService extends Service {
@@ -57,7 +60,8 @@ public final class SimulationService extends Service {
 
     private static final String CHANNEL_ID = "virtual_location_status";
     private static final int NOTIFICATION_ID = 2202;
-    private static final long TICK_MS = 1000L;
+    private static final long STANDARD_TICK_MS = 1000L;
+    private static final long STRONG_TICK_MS = 500L;
     private static final long JOYSTICK_STEP_MS = 100L;
     private static final int API_LEVEL_PROMOTED_NOTIFICATIONS = 36;
     private static final String[] PROVIDER_ORDER = {"gps", "fused", "network"};
@@ -74,8 +78,12 @@ public final class SimulationService extends Service {
     private volatile Handler mainHandler;
     private LocationManager locationManager;
     private final List<String> activeProviders = new CopyOnWriteArrayList<>();
+    private final Set<String> guardReadableProviders = new CopyOnWriteArraySet<>();
     private final AtomicLong runGeneration = new AtomicLong();
     private final AtomicLong joystickTickSequence = new AtomicLong();
+    private volatile long tickIntervalMs = STRONG_TICK_MS;
+    private volatile boolean guardRequested;
+    private BroadcastReceiver locationModeReceiver;
 
     private final JSONObject state = AppRepository.defaultSimulation();
     private double[][] routePoints = new double[0][0];
@@ -123,6 +131,12 @@ public final class SimulationService extends Service {
             }
             if (activeProviders.isEmpty()) {
                 setupTestProviders();
+            }
+            if (tickCount > 0 || guardRequested) {
+                runGuardProbe(generation);
+            }
+            if (!running || stopRequested || generation != runGeneration.get()) {
+                return;
             }
             injectCurrentLocation(Math.min(tickCount + 1, 4), generation);
             if (!running || stopRequested || generation != runGeneration.get()) {
@@ -172,7 +186,7 @@ public final class SimulationService extends Service {
                     detail);
             return;
         }
-        postNormalTick(generation, TICK_MS);
+        postNormalTick(generation, tickIntervalMs);
     }
 
     private void postJoystickTick(long generation, long sequence, long delayMs) {
@@ -284,6 +298,8 @@ public final class SimulationService extends Service {
             copyInto(state, AppRepository.getSimulation(this));
             put(state, "running", false);
         }
+        registerLocationModeReceiver();
+        applyGuardMode();
         publishRuntime(false);
     }
 
@@ -335,6 +351,7 @@ public final class SimulationService extends Service {
         }
 
         if (ACTION_REFRESH_ISLAND.equals(action)) {
+            applyGuardMode();
             if (running) {
                 publishRuntime(false);
                 updateNotification();
@@ -379,6 +396,7 @@ public final class SimulationService extends Service {
         running = false;
         runGeneration.incrementAndGet();
         joystickTickSequence.incrementAndGet();
+        unregisterLocationModeReceiver();
         hideJoystickInternal();
         hideIslandInternal();
         removeTestProviders();
@@ -558,6 +576,15 @@ public final class SimulationService extends Service {
         stopRequested = false;
         long generation = runGeneration.incrementAndGet();
         joystickTickSequence.incrementAndGet();
+        applyGuardMode();
+        guardReadableProviders.clear();
+        guardRequested = false;
+        synchronized (STATE_LOCK) {
+            put(state, "guardChecks", 0L);
+            put(state, "guardCorrections", 0L);
+            put(state, "lastGuardAction", "");
+            put(state, "lastGuardAt", 0L);
+        }
         consecutiveInjectionFailures = 0;
         recoveryCount = 0;
         acquireWakeLock();
@@ -649,6 +676,135 @@ public final class SimulationService extends Service {
         if ("starting".equals(status)) {
             synchronized (STATE_LOCK) {
                 put(state, "status", completed ? "completed" : "running");
+            }
+        }
+    }
+
+    private void applyGuardMode() {
+        JSONObject settings = AppRepository.getData(this).optJSONObject("settings");
+        String mode = settings == null ? "strong"
+                : AppRepository.normalizeGuardMode(
+                settings.optString("guardMode", "strong"));
+        long interval = "standard".equals(mode) ? STANDARD_TICK_MS : STRONG_TICK_MS;
+        tickIntervalMs = interval;
+        synchronized (STATE_LOCK) {
+            put(state, "guardMode", mode);
+            put(state, "guardIntervalMs", interval);
+        }
+    }
+
+    private void registerLocationModeReceiver() {
+        if (locationModeReceiver != null) {
+            return;
+        }
+        locationModeReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (!running || stopRequested) {
+                    return;
+                }
+                guardRequested = true;
+                Log.i(TAG, "guard queued by system location change: "
+                        + (intent == null ? "" : intent.getAction()));
+            }
+        };
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(LocationManager.MODE_CHANGED_ACTION);
+        filter.addAction(LocationManager.PROVIDERS_CHANGED_ACTION);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(locationModeReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(locationModeReceiver, filter);
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Unable to register location mode receiver", error);
+            locationModeReceiver = null;
+        }
+    }
+
+    private void unregisterLocationModeReceiver() {
+        if (locationModeReceiver == null) {
+            return;
+        }
+        try {
+            unregisterReceiver(locationModeReceiver);
+        } catch (Throwable ignored) {
+        }
+        locationModeReceiver = null;
+    }
+
+    private void runGuardProbe(long generation) {
+        if (!running || stopRequested || generation != runGeneration.get()
+                || locationManager == null) {
+            return;
+        }
+        boolean rebuild = guardRequested;
+        guardRequested = false;
+        double lat;
+        double lon;
+        double speed;
+        synchronized (STATE_LOCK) {
+            lat = state.optDouble("lat", Double.NaN);
+            lon = state.optDouble("lon", Double.NaN);
+            speed = Math.max(0.0, state.optDouble("speedMps", 0.0));
+        }
+        if (!GeoMath.valid(lat, lon)) {
+            return;
+        }
+        String drift = rebuild ? "system_provider_change" : "";
+        double intervalSeconds = Math.max(0.1, tickIntervalMs / 1000.0);
+        double threshold = Math.max(15.0, speed * intervalSeconds * 1.5 + 4.0);
+        if (drift.isEmpty()) {
+            for (String provider : new ArrayList<>(activeProviders)) {
+                if (!running || stopRequested || generation != runGeneration.get()) {
+                    return;
+                }
+                Location check;
+                try {
+                    check = locationManager.getLastKnownLocation(provider);
+                } catch (Throwable error) {
+                    continue;
+                }
+                if (check == null) {
+                    if (guardReadableProviders.contains(provider)) {
+                        drift = "missing:" + provider;
+                        break;
+                    }
+                    continue;
+                }
+                guardReadableProviders.add(provider);
+                double delta = GeoMath.distanceMeters(
+                        lat, lon, check.getLatitude(), check.getLongitude());
+                boolean mockOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                        || check.isMock();
+                if (!mockOk || delta > threshold) {
+                    drift = (mockOk ? "drift:" : "non_mock:") + provider + " "
+                            + String.format(Locale.US,
+                            "delta=%.1fm threshold=%.1fm", delta, threshold);
+                    break;
+                }
+            }
+        }
+        long now = System.currentTimeMillis();
+        synchronized (STATE_LOCK) {
+            if (!running || stopRequested || generation != runGeneration.get()) {
+                return;
+            }
+            put(state, "guardChecks", state.optLong("guardChecks", 0L) + 1L);
+            if (!drift.isEmpty()) {
+                put(state, "guardCorrections",
+                        state.optLong("guardCorrections", 0L) + 1L);
+                put(state, "lastGuardAction", drift);
+                put(state, "lastGuardAt", now);
+                put(state, "verification", "pending");
+                put(state, "verificationDetail", "Guard re-applied · " + drift);
+            }
+        }
+        if (!drift.isEmpty()) {
+            Log.w(TAG, "guard correction: " + drift);
+            if (rebuild) {
+                rebuildTestProviders();
             }
         }
     }

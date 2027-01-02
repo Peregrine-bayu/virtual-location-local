@@ -78,6 +78,19 @@
       mapLayerHint: '国内与海外自动匹配坐标系',
       roadMap: '道路',
       satelliteMap: '卫星',
+      guardMode: '定位守护',
+      guardModeHint: '强力模式每 0.5 秒重注入并持续检测漂移',
+      guardStandard: '标准',
+      guardStrong: '强力',
+      guard: '守护',
+      corrections: '纠偏',
+      tileSource: '地图资源',
+      tileProviderAuto: '自动优先：Google → 高德 → 腾讯 → Esri → OSM',
+      tileProviderConnecting: '正在自动探测地图资源…',
+      tileProviderUnavailable: '地图资源暂不可用，点重试',
+      tileProviderUsing: '自动 · 当前：{name}',
+      tileRetry: '重试地图',
+      tileRoutingRetried: '已重置地图资源探测',
       islandMode: '灵动胶囊样式',
       islandModeHint: '自动选择系统接口、悬浮岛或通知',
       islandAuto: '自动',
@@ -338,6 +351,19 @@
       mapLayerHint: 'Coordinates are matched automatically',
       roadMap: 'Road',
       satelliteMap: 'Satellite',
+      guardMode: 'Location guard',
+      guardModeHint: 'Strong re-injects every 0.5s and watches for drift',
+      guardStandard: 'Standard',
+      guardStrong: 'Strong',
+      guard: 'Guard',
+      corrections: 'Corrections',
+      tileSource: 'Map tiles',
+      tileProviderAuto: 'Auto: Google → AMap → Tencent → Esri → OSM',
+      tileProviderConnecting: 'Detecting map tiles…',
+      tileProviderUnavailable: 'Map tiles unavailable; tap retry',
+      tileProviderUsing: 'Auto · Using {name}',
+      tileRetry: 'Retry map',
+      tileRoutingRetried: 'Tile source probe reset',
       islandMode: 'Live capsule style',
       islandModeHint: 'Auto-select system, floating, or notification surface',
       islandAuto: 'Auto',
@@ -536,7 +562,11 @@
     systemLanguage: 'en',
     units: 'km',
     mapLayer: 'road',
+    guardMode: 'strong',
     islandMode: 'auto',
+    tileHealth: Object.create(null),
+    tileActiveByKind: { road: '', satellite: '' },
+    tileUnavailable: false,
     selected: null,
     map: null,
     roadLayer: null,
@@ -741,13 +771,118 @@
     return { lat: converted.lat, lon: converted.lng };
   }
 
+  function tileProviderName(id) {
+    if (id === 'google') {
+      return 'Google Maps';
+    }
+    if (id === 'amap') {
+      return ui.language === 'zh' ? '高德' : 'AMap';
+    }
+    if (id === 'tencent') {
+      return ui.language === 'zh' ? '腾讯' : 'Tencent';
+    }
+    if (id === 'esri') {
+      return 'Esri';
+    }
+    if (id === 'osm') {
+      return 'OpenStreetMap';
+    }
+    return String(id || '');
+  }
+
+  function tileProviderHealth(id) {
+    if (!ui.tileHealth[id]) {
+      ui.tileHealth[id] = {
+        failures: 0,
+        cooldownUntil: 0,
+        lastSuccess: 0,
+        lastFailure: 0
+      };
+    }
+    return ui.tileHealth[id];
+  }
+
+  function prioritizeTileProviders(chain) {
+    const now = Date.now();
+    return chain.map((provider, index) => ({ provider, index }))
+      .sort((left, right) => {
+        const lh = tileProviderHealth(left.provider.id);
+        const rh = tileProviderHealth(right.provider.id);
+        const lcool = lh.cooldownUntil > now ? 1 : 0;
+        const rcool = rh.cooldownUntil > now ? 1 : 0;
+        if (lcool !== rcool) {
+          return lcool - rcool;
+        }
+        if (lcool && lh.cooldownUntil !== rh.cooldownUntil) {
+          return lh.cooldownUntil - rh.cooldownUntil;
+        }
+        if (lh.failures !== rh.failures) {
+          return lh.failures - rh.failures;
+        }
+        return left.index - right.index;
+      })
+      .map((entry) => entry.provider);
+  }
+
+  function markTileProviderSuccess(id, kind) {
+    const health = tileProviderHealth(id);
+    health.failures = 0;
+    health.cooldownUntil = 0;
+    health.lastSuccess = Date.now();
+    ui.tileUnavailable = false;
+    if (ui.tileActiveByKind[kind] !== id) {
+      ui.tileActiveByKind[kind] = id;
+      updateTileProviderStatus();
+    }
+  }
+
+  function markTileProviderFailure(id) {
+    const health = tileProviderHealth(id);
+    health.failures += 1;
+    health.lastFailure = Date.now();
+    if (health.failures >= 2) {
+      const step = Math.min(4, health.failures - 2);
+      health.cooldownUntil = Date.now() + 30000 * Math.pow(2, step);
+    }
+  }
+
+  function updateTileProviderStatus() {
+    const node = $('tileProviderStatus');
+    if (!node) {
+      return;
+    }
+    const active = ui.tileActiveByKind[ui.mapLayer];
+    node.textContent = active
+      ? t('tileProviderUsing', { name: tileProviderName(active) })
+      : ui.tileUnavailable ? t('tileProviderUnavailable') : t('tileProviderConnecting');
+  }
+
+  function resetTileRouting(reloadLayer) {
+    ui.tileHealth = Object.create(null);
+    ui.tileActiveByKind = { road: '', satellite: '' };
+    ui.tileUnavailable = false;
+    if (!reloadLayer || !ui.mapReady) {
+      updateTileProviderStatus();
+      return;
+    }
+    if (ui.roadLayer) {
+      ui.map.removeLayer(ui.roadLayer);
+      ui.roadLayer = null;
+    }
+    if (ui.satelliteLayer) {
+      ui.map.removeLayer(ui.satelliteLayer);
+      ui.satelliteLayer = null;
+    }
+    setMapLayer(ui.mapLayer, false);
+  }
+
   function createFallbackTileLayer(kind) {
     const FallbackTileLayer = L.TileLayer.extend({
       initialize: function () {
         L.TileLayer.prototype.initialize.call(this, '', {
           attribution: kind === 'satellite'
-            ? '&copy; 高德 / Esri'
-            : '&copy; 高德 / Tencent / Esri / OpenStreetMap',
+            ? '&copy; Google / 高德 / Esri'
+            : '&copy; Google / 高德 / Tencent / Esri / OpenStreetMap',
           maxZoom: 19,
           minZoom: 3,
           updateWhenZooming: false,
@@ -759,13 +894,14 @@
         const tile = document.createElement('img');
         tile.alt = '';
         tile.setAttribute('role', 'presentation');
+        tile.referrerPolicy = 'no-referrer';
         const query = { x: coords.x, y: coords.y, z: coords.z };
-        const chain = tileProviders(kind, query);
+        const chain = prioritizeTileProviders(tileProviders(kind, query));
         let index = 0;
         let finished = false;
         let timer = null;
 
-        const finish = (error) => {
+        const finish = (error, provider) => {
           if (finished) {
             return;
           }
@@ -773,8 +909,14 @@
           clearTimeout(timer);
           tile.onload = null;
           tile.onerror = null;
-          if (error) {
+          if (error || !provider) {
             tile.src = RETURN_TO_ORIGIN;
+            if (!ui.tileActiveByKind[kind]) {
+              ui.tileUnavailable = true;
+              updateTileProviderStatus();
+            }
+          } else {
+            markTileProviderSuccess(provider.id, kind);
           }
           done(error || null, tile);
         };
@@ -789,12 +931,23 @@
           }
           const provider = chain[index];
           index += 1;
-          tile.onload = () => finish(null);
-          tile.onerror = () => next();
-          tile.crossOrigin = 'anonymous';
+          tile.onload = () => {
+            clearTimeout(timer);
+            finish(null, provider);
+          };
+          tile.onerror = () => {
+            clearTimeout(timer);
+            markTileProviderFailure(provider.id);
+            next();
+          };
           clearTimeout(timer);
-          timer = setTimeout(next, 6500);
-          tile.src = provider;
+          timer = setTimeout(() => {
+            tile.onload = null;
+            tile.onerror = null;
+            markTileProviderFailure(provider.id);
+            next();
+          }, provider.timeout || 6000);
+          tile.src = provider.url;
         };
         next();
         return tile;
@@ -811,30 +964,73 @@
     const inChina = !GCJ.outOfChina(lat, lon);
     const server = 1 + ((coords.x + coords.y) & 3);
     const english = ui.language === 'en';
+    const google = {
+      id: 'google',
+      timeout: 2800,
+      url: 'https://mt' + (server - 1) + '.google.com/vt/lyrs='
+        + (kind === 'satellite' ? 's' : 'm')
+        + '&hl=' + (english ? 'en' : 'zh-CN')
+        + '&x=' + coords.x + '&y=' + coords.y + '&z=' + coords.z
+    };
+    const amapSatellite = {
+      id: 'amap',
+      timeout: 5200,
+      url: 'https://webst0' + server + '.is.autonavi.com/appmaptile?style=6&x='
+        + coords.x + '&y=' + coords.y + '&z=' + coords.z
+    };
+    const esriImagery = {
+      id: 'esri',
+      timeout: 6000,
+      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/'
+        + coords.z + '/' + coords.y + '/' + coords.x
+    };
     if (kind === 'satellite') {
       if (inChina) {
-        return [
-          'https://webst0' + server + '.is.autonavi.com/appmaptile?style=6&x=' + coords.x + '&y=' + coords.y + '&z=' + coords.z,
-          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + coords.z + '/' + coords.y + '/' + coords.x
-        ];
+        return [google, amapSatellite, esriImagery];
       }
-      return [
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + coords.z + '/' + coords.y + '/' + coords.x
-      ];
+      return [google, esriImagery];
     }
+    const amapRoad = {
+      id: 'amap',
+      timeout: 5500,
+      url: 'https://webrd0' + server + '.is.autonavi.com/appmaptile?lang='
+        + (english ? 'en' : 'zh_cn')
+        + '&size=1&scale=1&style=8&x=' + coords.x + '&y=' + coords.y + '&z=' + coords.z
+    };
     if (inChina) {
       const yTencent = n - 1 - coords.y;
-      return [
-        'https://webrd0' + server + '.is.autonavi.com/appmaptile?lang=' + (english ? 'en' : 'zh_cn') + '&size=1&scale=1&style=8&x=' + coords.x + '&y=' + coords.y + '&z=' + coords.z,
-        'https://rt' + (server - 1) + '.map.gtimg.com/tile?z=' + coords.z + '&x=' + coords.x + '&y=' + yTencent + '&type=vector&styleid=1',
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + coords.z + '/' + coords.y + '/' + coords.x
-      ];
+      const tencent = {
+        id: 'tencent',
+        timeout: 5500,
+        url: 'https://rt' + (server - 1) + '.map.gtimg.com/tile?z=' + coords.z
+          + '&x=' + coords.x + '&y=' + yTencent + '&type=vector&styleid=1'
+      };
+      const esriStreet = {
+        id: 'esri',
+        timeout: 6000,
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/'
+          + coords.z + '/' + coords.y + '/' + coords.x
+      };
+      return [google, amapRoad, tencent, esriStreet];
     }
-    return [
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + coords.z + '/' + coords.y + '/' + coords.x,
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/' + coords.z + '/' + coords.y + '/' + coords.x,
-      'https://tile.openstreetmap.org/' + coords.z + '/' + coords.x + '/' + coords.y + '.png'
-    ];
+    const esriStreet = {
+      id: 'esri',
+      timeout: 6000,
+      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/'
+        + coords.z + '/' + coords.y + '/' + coords.x
+    };
+    const esriTopo = {
+      id: 'esri',
+      timeout: 6000,
+      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/'
+        + coords.z + '/' + coords.y + '/' + coords.x
+    };
+    const osm = {
+      id: 'osm',
+      timeout: 6000,
+      url: 'https://tile.openstreetmap.org/' + coords.z + '/' + coords.x + '/' + coords.y + '.png'
+    };
+    return [google, esriStreet, esriTopo, osm];
   }
 
   function initMap() {
@@ -887,6 +1083,7 @@
     active.addTo(ui.map);
     $('layerButton').classList.toggle('active', next === 'satellite');
     renderSettingsControls();
+    updateTileProviderStatus();
     if (persist) {
       persistSettings();
     }
@@ -1090,6 +1287,7 @@
       };
       ui.units = settings.units === 'mi' ? 'mi' : 'km';
       ui.mapLayer = settings.mapLayer === 'satellite' ? 'satellite' : 'road';
+      ui.guardMode = settings.guardMode === 'standard' ? 'standard' : 'strong';
       ui.islandMode = normalizeIslandMode(settings.islandMode);
       if (ui.routePoints.length === 0) {
         ui.routePoints = [clone(ui.selected)];
@@ -1935,9 +2133,20 @@
     const providers = Array.isArray(simulation.providers) ? simulation.providers : [];
     setText('engineProviders', providers.length ? providers.join(' · ') : t('none'));
     setText('engineElapsed', formatElapsed(simulation.elapsedMs));
+    const guardStandard = simulation.guardMode === 'standard';
+    const guardInterval = Math.max(100, Number(simulation.guardIntervalMs)
+      || (guardStandard ? 1000 : 500));
+    const guardSeconds = guardInterval % 1000 === 0
+      ? String(guardInterval / 1000) : (guardInterval / 1000).toFixed(1);
+    setText('engineGuard', (guardStandard ? t('guardStandard') : t('guardStrong'))
+      + ' · ' + guardSeconds + 's');
+    setText('engineCorrections', String(Math.max(0, Number(simulation.guardCorrections) || 0)));
     let detail = simulation.verificationDetail || simulation.lastError || '';
     if (detail && /^[a-z0-9_]+$/.test(detail)) {
       detail = errorText(detail);
+    }
+    if (simulation.lastGuardAction) {
+      detail = (detail ? detail + ' · ' : '') + simulation.lastGuardAction;
     }
     setText('engineDetail', detail || t('none'));
     $('diagnosticJoystickButton').innerHTML = '<i data-lucide="move"></i><span>'
@@ -2367,9 +2576,13 @@
     $$('[data-setting-layer]').forEach((button) => {
       button.classList.toggle('active', button.getAttribute('data-setting-layer') === ui.mapLayer);
     });
+    $$('[data-setting-guard]').forEach((button) => {
+      button.classList.toggle('active', button.getAttribute('data-setting-guard') === ui.guardMode);
+    });
     $$('[data-setting-island]').forEach((button) => {
       button.classList.toggle('active', button.getAttribute('data-setting-island') === ui.islandMode);
     });
+    updateTileProviderStatus();
     const quickTile = ui.state && ui.state.environment && ui.state.environment.quickTile
       ? ui.state.environment.quickTile : {};
     const addTileButton = $('addQuickTileButton');
@@ -2393,6 +2606,7 @@
         language: ui.languageSetting,
         units: ui.units,
         mapLayer: ui.mapLayer,
+        guardMode: ui.guardMode,
         islandMode: ui.islandMode
       })), null);
       if (data && ui.state) {
@@ -2413,6 +2627,9 @@
       renderAll();
     } else if (kind === 'layer') {
       setMapLayer(value, false);
+    } else if (kind === 'guard') {
+      ui.guardMode = value === 'standard' ? 'standard' : 'strong';
+      renderSettingsControls();
     } else if (kind === 'island') {
       ui.islandMode = normalizeIslandMode(value);
     }
@@ -3306,8 +3523,15 @@
     $$('[data-setting-layer]').forEach((button) => {
       button.addEventListener('click', () => updateSetting('layer', button.getAttribute('data-setting-layer')));
     });
+    $$('[data-setting-guard]').forEach((button) => {
+      button.addEventListener('click', () => updateSetting('guard', button.getAttribute('data-setting-guard')));
+    });
     $$('[data-setting-island]').forEach((button) => {
       button.addEventListener('click', () => updateSetting('island', button.getAttribute('data-setting-island')));
+    });
+    $('tileRetryButton').addEventListener('click', () => {
+      resetTileRouting(true);
+      showToast(t('tileRoutingRetried'));
     });
     $('exportDataButton').addEventListener('click', exportLocalData);
     $('clearRecentsButton').addEventListener('click', clearRecents);
@@ -3344,6 +3568,14 @@
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) {
         refreshState(false, true);
+        if (ui.mapReady && !ui.tileActiveByKind[ui.mapLayer]) {
+          resetTileRouting(true);
+        }
+      }
+    });
+    window.addEventListener('online', () => {
+      if (ui.mapReady) {
+        resetTileRouting(true);
       }
     });
   }

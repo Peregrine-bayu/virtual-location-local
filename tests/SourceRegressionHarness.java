@@ -21,6 +21,7 @@ public final class SourceRegressionHarness {
         String rootSetup = read("app/src/main/java/com/hopefactory2021/fakegpslocation/RootSetup.java");
         String launch = read("app/src/main/java/com/hopefactory2021/fakegpslocation/TileLaunchActivity.java");
         String appJs = read("app/src/main/assets/map/app.js");
+        String appHtml = read("app/src/main/assets/map/index.html");
         String styles = read("app/src/main/assets/map/styles.css");
         String splashStyle = read("app/src/main/res/values-v31/styles.xml");
         String splashLayer = read("app/src/main/res/drawable/launch_background.xml");
@@ -86,6 +87,17 @@ public final class SourceRegressionHarness {
                         && simulation.contains("ignoredAgain")
                         && simulation.contains("PROVIDER_LOCK"),
                 "failed test-provider activation removes the provider registration");
+        check(simulation.contains("STRONG_TICK_MS")
+                        && simulation.contains("runGuardProbe")
+                        && simulation.contains("tickIntervalMs")
+                        && simulation.contains("MODE_CHANGED_ACTION")
+                        && simulation.contains("PROVIDERS_CHANGED_ACTION"),
+                "location guard re-injects on a strong cadence and reacts to system provider changes");
+        check(read("app/src/main/java/com/hopefactory2021/fakegpslocation/AppRepository.java")
+                        .contains("normalizeGuardMode")
+                        && appJs.contains("data-setting-guard")
+                        && appHtml.contains("id=\"engineGuard\""),
+                "guard mode persists and surfaces in diagnostics");
         check(shizuku.contains("POST_PROMOTED_NOTIFICATIONS")
                         && shizuku.contains("API_LEVEL_PROMOTED_NOTIFICATIONS")
                         && shizuku.contains("setupRunning")
@@ -119,6 +131,13 @@ public final class SourceRegressionHarness {
                         && appJs.contains("ui.activeReverseId = '';")
                         && appJs.contains("getStateJsonFresh"),
                 "search and reverse-geocode drop stale responses and explicit refresh stays fresh");
+        check(appJs.contains("mt' + (server - 1) + '.google.com/vt/lyrs=")
+                        && appJs.contains("prioritizeTileProviders")
+                        && appJs.contains("markTileProviderFailure")
+                        && appJs.contains("cooldownUntil")
+                        && !appJs.contains("tile.crossOrigin = 'anonymous'")
+                        && appHtml.contains("id=\"tileProviderStatus\""),
+                "Google Maps tiles lead an adaptive health-scored fallback chain");
         check(updateManager.contains("try {\n                try {\n                    JSONObject result = fetchDirectManifest")
                         && updateManager.contains("} finally {\n                checking = false;"),
                 "update checks release busy state on every direct/fallback path");
